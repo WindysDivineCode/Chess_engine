@@ -1,0 +1,42 @@
+#ifndef BOARD_H
+#define BOARD_H
+
+#include <string>
+
+class Board {
+public:
+    // Board encoding: 0 is empty; 1 pawn, 2 rook, 3 knight, 4 bishop,
+    // 5 queen, 6 king. Positive values are white; negative values are black.
+    // squares[row][column], with row 0 at rank 8 and column 0 at file a.
+    int squares[8][8];
+
+    Board();
+
+    // Attempts a move written in algebraic square form (for example, "e2" to "e4").
+    // Returns false if the input, turn, destination, or piece movement is invalid.
+    bool movePiece(const std::string& from, const std::string& to, bool whiteTurn,
+                   int promotionType = 5);
+
+    // Returns true when the selected side is in check and has no legal reply.
+    bool isCheckmate(bool whiteSide) const;
+
+    // Returns true when the selected side is not in check and has no legal move.
+    bool isStalemate(bool whiteSide) const;
+
+    // Prints the numeric board representation to standard output.
+    void display();
+
+private:
+    // The destination square of the previous two-square pawn move, or -1 if
+    // en passant is not currently available.
+    int enPassantPawnRow_;
+    int enPassantPawnCol_;
+    bool whiteKingSideCastle_;
+    bool whiteQueenSideCastle_;
+    bool blackKingSideCastle_;
+    bool blackQueenSideCastle_;
+};
+
+#endif
+
+

@@ -1,0 +1,374 @@
+#include <cstdlib>
+#include <algorithm>
+#include <cctype>
+#include <string>
+#include "raylib.h"
+#include "Board.h"
+#include <iostream>
+#include <vector>
+#include "Piece.h"
+
+int promotionTypeFromInput(const std::string &input)
+{
+    std::string choice = input;
+    std::transform(choice.begin(), choice.end(), choice.begin(),
+                   [](unsigned char ch)
+                   { return static_cast<char>(std::tolower(ch)); });
+
+    if (choice == "q" || choice == "queen")
+        return 5;
+    if (choice == "r" || choice == "rook")
+        return 2;
+    if (choice == "b" || choice == "bishop")
+        return 4;
+    if (choice == "k" || choice == "n" || choice == "knight")
+        return 3;
+    return 0;
+}
+
+std::string promotionTypeName(int type)
+{
+    switch (type)
+    {
+    case 2:
+        return "Rook";
+    case 3:
+        return "Knight";
+    case 4:
+        return "Bishop";
+    case 5:
+        return "Queen";
+    default:
+        return "Unknown";
+    }
+}
+
+int main()
+{
+    const int SIZE = 105; // Pixel width and height of each board square.
+    Board board;
+    bool whiteTurn = true; // White moves first; this switches after a valid move.
+    bool gameOver = false;
+    std::string gameOverMessage;
+    std::string from; // Algebraic name of the selected square; empty means none selected.
+    bool promotionPending = false;
+    bool promotionError = false;
+    std::string promotionFrom;
+    std::string promotionTo;
+    std::string promotionInput;
+
+    // Create an 8-by-8 window and configure drawing resources.
+    InitWindow(SIZE * 8, SIZE * 8, "Chess");
+    SetTargetFPS(60);
+    Font labelFont = LoadFontEx("C:/Windows/Fonts/arial.ttf", 32, nullptr, 0);
+    Font gameOverFont = LoadFontEx("C:/Windows/Fonts/arial.ttf", 64, nullptr, 0);
+    std::vector<std::string> history;   // Successful moves, in the order they were played.
+    const std::string types = "PRNBQK"; // Piece image letters in board-code order (1 through 6).
+    Texture2D textures[2][6];           // First index: white (0) or black (1); second: piece type.
+
+    // Load each side's six piece images from the pieces directory.
+    for (int i = 0; i < 6; i++)
+    {
+        textures[0][i] = LoadTexture(("pieces/w" + types.substr(i, 1) + ".png").c_str());
+        textures[1][i] = LoadTexture(("pieces/b" + types.substr(i, 1) + ".png").c_str());
+    }
+
+    auto finishMove = [&](const std::string &moveFrom, const std::string &moveTo,
+                          int promotionType)
+    {
+        const int fromCol = moveFrom[0] - 'a';
+        const int fromRow = '8' - moveFrom[1];
+        const int toCol = moveTo[0] - 'a';
+        const int toRow = '8' - moveTo[1];
+        const int type = std::abs(board.squares[fromRow][fromCol]);
+        const std::string movedPieceName = getPieceName(board.squares[fromRow][fromCol]);
+        const int homeRow = whiteTurn ? 7 : 0;
+        const bool kingSideCastle = type == 6 && fromRow == homeRow && fromCol == 4 &&
+                                    toRow == homeRow && toCol == 6;
+        const bool queenSideCastle = type == 6 && fromRow == homeRow && fromCol == 4 &&
+                                     toRow == homeRow && toCol == 2;
+        const bool promotes = type == 1 && toRow == (whiteTurn ? 0 : 7);
+        const bool moverWasWhite = whiteTurn;
+        const bool didCapture = std::abs(board.squares[toRow][toCol]) != 0;
+        const std::string capturedPiece = getPieceName(board.squares[toRow][toCol]);
+
+        if (!board.movePiece(moveFrom, moveTo, whiteTurn, promotionType))
+            return false;
+
+        if (board.isCheckmate(!whiteTurn))
+            history.push_back("Checkmate " + movedPieceName + " (" + moveFrom + " to " + moveTo + ")");
+        else if (kingSideCastle)
+            history.push_back("Castling King Side");
+        else if (queenSideCastle)
+            history.push_back("Castling Queen Side");
+        else if (promotes)
+            history.push_back("Pawn promotes to " + promotionTypeName(promotionType) +
+                              " (" + moveFrom + " to " + moveTo + ")");
+        else if (didCapture)
+            history.push_back(movedPieceName + " Captures " + capturedPiece + " (" + moveFrom + " to " + moveTo + ")");
+        else
+            history.push_back(movedPieceName + " (" + moveFrom + " to " + moveTo + ")");
+
+        std::cout << history.size() << ". " << (moverWasWhite ? "White: " : "Black: ")
+                  << history.back() << std::endl;
+        whiteTurn = !whiteTurn;
+        if (board.isCheckmate(whiteTurn))
+        {
+            gameOver = true;
+            gameOverMessage = whiteTurn ? "Black wins by checkmate!"
+                                        : "White wins by checkmate!";
+        }
+        else if (board.isStalemate(whiteTurn))
+        {
+            gameOver = true;
+            gameOverMessage = "Draw by stalemate!";
+        }
+        return true;
+    };
+
+    // Run the input and drawing loop until the user closes the window.
+    while (!WindowShouldClose())
+    {
+        // Convert the mouse position to a board row and column.
+        int col = GetMouseX() / SIZE, row = GetMouseY() / SIZE;
+
+        // Restart the game when the game-over button is clicked.
+        const int restartButtonX = SIZE * 2;
+        const int restartButtonY = SIZE * 3 + SIZE / 2;
+        const int restartButtonWidth = SIZE * 4;
+        const int restartButtonHeight = SIZE;
+        if (gameOver && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
+            GetMouseX() >= restartButtonX &&
+            GetMouseX() < restartButtonX + restartButtonWidth &&
+            GetMouseY() >= restartButtonY &&
+            GetMouseY() < restartButtonY + restartButtonHeight)
+        {
+            board = Board();
+            whiteTurn = true;
+            gameOver = false;
+            gameOverMessage.clear();
+            from.clear();
+            history.clear();
+            promotionPending = false;
+            promotionError = false;
+            promotionFrom.clear();
+            promotionTo.clear();
+            promotionInput.clear();
+        }
+        // Handle a left click only when it lands inside the board.
+        if (!gameOver && !promotionPending && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
+            col >= 0 && col < 8 && row >= 0 && row < 8)
+        {
+            // Convert the clicked array position to algebraic notation (for example, e2).
+            std::string square = {char('a' + col), char('8' - row)};
+            int p = board.squares[row][col];
+            bool own = whiteTurn ? p > 0 : p < 0; // Is this piece controlled by the active side?
+
+            // Clicking the matching corner rook while the king is selected
+            // requests castling. Board::movePiece still validates the rules.
+            bool castlingByRookClick = false;
+            if (own && !from.empty())
+            {
+                int fromCol = from[0] - 'a';
+                int fromRow = '8' - from[1];
+                int selectedPiece = board.squares[fromRow][fromCol];
+                int homeRow = whiteTurn ? 7 : 0;
+                int rookCode = whiteTurn ? 2 : -2;
+
+                if (std::abs(selectedPiece) == 6 && fromCol == 4 && fromRow == homeRow &&
+                    p == rookCode && row == homeRow && (col == 0 || col == 7))
+                {
+                    square = {char('a' + (col == 7 ? 6 : 2)), char('8' - homeRow)};
+                    castlingByRookClick = true;
+                }
+            }
+
+            if (own && !castlingByRookClick)
+            {
+                // Clicking one of the active side's pieces selects it as the move source.
+                from = square;
+            }
+            else if (!from.empty())
+            {
+                int fromCol = from[0] - 'a';
+                int fromRow = '8' - from[1];
+                const int toRow = '8' - square[1];
+                const bool promotes = std::abs(board.squares[fromRow][fromCol]) == 1 &&
+                                      toRow == (whiteTurn ? 0 : 7);
+
+                if (promotes)
+                {
+                    // Confirm this pawn move is legal before asking for a promotion piece.
+                    Board trial = board;
+                    if (trial.movePiece(from, square, whiteTurn, 5))
+                    {
+                        promotionPending = true;
+                        promotionError = false;
+                        promotionFrom = from;
+                        promotionTo = square;
+                        promotionInput.clear();
+                    }
+                    else
+                        from.clear();
+                }
+                else
+                {
+                    finishMove(from, square, 5);
+                    from.clear();
+                }
+            }
+        }
+
+        if (promotionPending)
+        {
+            int character = GetCharPressed();
+            while (character > 0)
+            {
+                if (((character >= 'A' && character <= 'Z') ||
+                     (character >= 'a' && character <= 'z')) &&
+                    promotionInput.size() < 12)
+                {
+                    promotionInput.push_back(static_cast<char>(character));
+                    promotionError = false;
+                }
+                character = GetCharPressed();
+            }
+
+            if (IsKeyPressed(KEY_BACKSPACE) && !promotionInput.empty())
+            {
+                promotionInput.pop_back();
+                promotionError = false;
+            }
+
+            if (IsKeyPressed(KEY_DELETE))
+            {
+                promotionPending = false;
+                promotionInput.clear();
+                from.clear();
+            }
+            else if (IsKeyPressed(KEY_ENTER))
+            {
+                const int promotionType = promotionTypeFromInput(promotionInput);
+                if (promotionType == 0)
+                {
+                    promotionInput.clear();
+                    promotionError = true;
+                }
+                else if (finishMove(promotionFrom, promotionTo, promotionType))
+                {
+                    promotionPending = false;
+                    promotionInput.clear();
+                    from.clear();
+                }
+                else
+                {
+                    promotionInput.clear();
+                    promotionError = true;
+                }
+            }
+        }
+
+        // Draw the board, square labels, and pieces for this frame.
+        BeginDrawing();
+        for (int r = 0; r < 8; r++)
+        {
+            for (int c = 0; c < 8; c++)
+            {
+                // Use alternating colors, then mark the currently selected square yellow.
+                Color color = (r + c) % 2 == 0 ? BEIGE : DARKGREEN;
+                if (!from.empty() && c == from[0] - 'a' && r == '8' - from[1])
+                    color = YELLOW;
+                DrawRectangle(c * SIZE, r * SIZE, SIZE, SIZE, color);
+
+                // Draw the square's algebraic coordinate in its lower-right corner.
+                const char *name = TextFormat("%c%c", 'a' + c, '8' - r);
+                Vector2 textSize = MeasureTextEx(labelFont, name, 16, 0);
+                Vector2 position = {(c + 1) * SIZE - textSize.x - 3,
+                                    (r + 1) * SIZE - textSize.y - 1};
+                DrawTextEx(labelFont, name, position, 16, 0, BLACK);
+
+                int p = board.squares[r][c];
+                if (p == 0)
+                    continue; // Empty squares have no piece image to draw.
+
+                // Convert the board code into texture indices: side and piece type.
+                int color_index = p > 0 ? 0 : 1;
+                int type_index = std::abs(p) - 1;
+                float scale = (std::abs(p) == 1) ? 0.60f : 0.70f; // Pawns are slightly smaller.
+                float pieceSize = SIZE * scale;
+                float margin = (SIZE - pieceSize) / 2; // Center the image within its square.
+
+                Vector2 piecePos = {c * SIZE + margin, r * SIZE + margin};
+                Texture2D tex = textures[color_index][type_index];
+                DrawTextureEx(tex, piecePos, 0.0f, pieceSize / tex.width, WHITE);
+            }
+        }
+        if (promotionPending)
+        {
+            DrawRectangle(0, 0, SIZE * 8, SIZE * 8, Fade(BLACK, 0.94f));
+            auto drawCenteredPrompt = [&](const std::string &text, float y, Color color)
+            {
+                Vector2 textSize = MeasureTextEx(gameOverFont, text.c_str(), 32, 0);
+                Vector2 textPosition = {(SIZE * 8 - textSize.x) / 2, y};
+                DrawTextEx(gameOverFont, text.c_str(), textPosition, 32, 0, color);
+            };
+
+            drawCenteredPrompt("Choose: Queen, Rook, Bishop, or Knight", 300, WHITE);
+            drawCenteredPrompt("Type the name or initial: Q, R, B, K (N also works)", 350, WHITE);
+            drawCenteredPrompt("Choice: " + promotionInput, 410, YELLOW);
+            drawCenteredPrompt("Press Enter to promote; Delete cancels", 460, LIGHTGRAY);
+            if (promotionError)
+                drawCenteredPrompt("Invalid choice. Try Queen, Rook, Bishop, or Knight.",
+                                   510, RED);
+        }
+        else if (gameOver)
+        {
+            DrawRectangle(0, 0, SIZE * 8, 48, BLACK);
+            Vector2 messageSize = MeasureTextEx(gameOverFont, gameOverMessage.c_str(), 32, 0);
+            Vector2 messagePosition = {(SIZE * 8 - messageSize.x) / 2,
+                                       (48 - messageSize.y) / 2};
+            DrawTextEx(gameOverFont, gameOverMessage.c_str(), messagePosition, 32, 0, WHITE);
+
+            const int buttonX = SIZE * 2;
+            const int buttonY = restartButtonY;
+            const int buttonWidth = SIZE * 4;
+            const int buttonHeight = SIZE;
+            const Rectangle buttonBounds = {(float)buttonX, (float)buttonY,
+                                            (float)buttonWidth, (float)buttonHeight};
+            const bool buttonHovered = CheckCollisionPointRec(GetMousePosition(), buttonBounds);
+            DrawRectangle(buttonX, buttonY, buttonWidth, buttonHeight,
+                          buttonHovered ? GRAY : BLACK);
+            DrawRectangleLines(buttonX, buttonY, buttonWidth, buttonHeight, WHITE);
+            const char *restartText = "Restart";
+            Vector2 restartSize = MeasureTextEx(gameOverFont, restartText, 32, 0);
+            Vector2 restartPosition = {buttonX + (buttonWidth - restartSize.x) / 2,
+                                       buttonY + (buttonHeight - restartSize.y) / 2};
+            DrawTextEx(gameOverFont, restartText, restartPosition, 32, 0, WHITE);
+        }
+        EndDrawing();
+    }
+
+    // Release loaded graphics resources before closing the window.
+    for (int color = 0; color < 2; color++)
+        for (int i = 0; i < 6; i++)
+            UnloadTexture(textures[color][i]);
+    UnloadFont(labelFont);
+    UnloadFont(gameOverFont);
+    CloseWindow();
+
+    // Print the completed move list after the game window closes.
+    std::cout << "\nMoves played:\n";
+    for (std::size_t i = 0; i < history.size(); i++)
+    {
+        std::cout << i + 1 << ". " << (i % 2 == 0 ? "White: " : "Black: ")
+                  << history[i] << "\n";
+    }
+    return 0;
+}
+
+
+
+
+
+
+
