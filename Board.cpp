@@ -61,7 +61,7 @@ Board::Board()
     { 0,  0,  0,  0,  6,  0,  0,  0}
 }; */
 
-     int startingPosition[8][8] = {
+   /*   int startingPosition[8][8] = {
     {-6,  0,  0,  0,  0,  0,  0,  0},
     { 0,  0,  0,  0,  0,  0,  0,  0},
     { 0,  0,  6,  0,  0,  0,  0,  0},
@@ -70,9 +70,9 @@ Board::Board()
     { 0,  0,  0,  0,  0,  0,  0,  0},
     { 0,  0,  0,  0,  0,  0,  0,  0},
     { 0,  0,  0,  0,  0,  0,  0,  0}
-}; 
+};  */
     
-     /* int startingPosition[8][8] = {
+      int startingPosition[8][8] = {
         {-2, -3, -4, -5, -6, -4, -3, -2},
         {-1, -1, -1, -1, -1, -1, -1, -1},
         { 0,  0,  0,  0,  0,  0,  0,  0},
@@ -81,7 +81,7 @@ Board::Board()
         { 0,  0,  0,  0,  0,  0,  0,  0},
         { 1,  1,  1,  1,  1,  1,  1,  1},
         { 2,  3,  4,  5,  6,  4,  3,  2}
-    };  */
+    };  
 
     // Copy the starting layout into the board's square array.
     for (int row = 0; row < 8; ++row)
