@@ -22,6 +22,8 @@ public:
 
     // Returns true when the selected side is not in check and has no legal move.
     bool isStalemate(bool whiteSide) const;
+    bool isInsufficientMaterial() const;
+    std::string positionKey(bool whiteToMove) const;
 
     // Prints the numeric board representation to standard output.
     void display();

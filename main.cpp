@@ -4,8 +4,10 @@
 #include <string>
 #include "raylib.h"
 #include "Board.h"
+#include "Bot.h"
 #include <iostream>
 #include <vector>
+#include <unordered_map>
 #include "Piece.h"
 
 // Accepts a piece name or letter without treating uppercase and lowercase differently.
@@ -49,6 +51,9 @@ int main()
 {
     const int SIZE = 120; // Pixel width and height of each board square.
     Board board;
+    RandomBot bot;
+    bool gameStarted = false;
+    bool humanWhite = true;
     bool whiteTurn = true; // White moves first; this switches after a valid move.
     bool gameOver = false;
     std::string gameOverMessage;
@@ -56,6 +61,7 @@ int main()
     bool legalMoves[8][8] = {}; // Legal destination squares for the selected piece.
     bool promotionPending = false;
     bool promotionError = false;
+    std::string enPassantPawnSquare;
     std::string promotionFrom;
     std::string promotionTo;
     std::string promotionInput;
@@ -68,6 +74,9 @@ int main()
     GenTextureMipmaps(&labelFont.texture);
     SetTextureFilter(labelFont.texture, TEXTURE_FILTER_TRILINEAR);
     std::vector<std::string> history;   // Successful moves, in the order they were played.
+    std::unordered_map<std::string, int> positionCounts;
+    int kingMoveCounts[2] = {};
+    positionCounts[board.positionKey(whiteTurn)] = 1;
     const std::string types = "PRNBQK"; // Piece image letters in board-code order (1 through 6).
     Texture2D textures[2][6];           // First index: white (0) or black (1); second: piece type.
 
@@ -82,6 +91,30 @@ int main()
     }
 
     // Apply a validated move, update its history entry, then check the new side to move.
+    auto isEnPassantMove = [&](const std::string &moveFrom, const std::string &moveTo)
+    {
+        if (enPassantPawnSquare.size() != 2 || moveFrom.size() != 2 || moveTo.size() != 2)
+            return false;
+
+        const int fromCol = moveFrom[0] - 'a';
+        const int fromRow = '8' - moveFrom[1];
+        const int toCol = moveTo[0] - 'a';
+        const int toRow = '8' - moveTo[1];
+        const int pawnCol = enPassantPawnSquare[0] - 'a';
+        const int pawnRow = '8' - enPassantPawnSquare[1];
+        if (fromCol < 0 || fromCol > 7 || fromRow < 0 || fromRow > 7 ||
+            toCol < 0 || toCol > 7 || toRow < 0 || toRow > 7 ||
+            pawnCol < 0 || pawnCol > 7 || pawnRow < 0 || pawnRow > 7)
+            return false;
+
+        const int direction = whiteTurn ? -1 : 1;
+        return board.squares[fromRow][fromCol] == (whiteTurn ? 1 : -1) &&
+               board.squares[toRow][toCol] == 0 &&
+               board.squares[pawnRow][pawnCol] == (whiteTurn ? -1 : 1) &&
+               fromRow == pawnRow && toRow == pawnRow + direction &&
+               toCol == pawnCol && std::abs(fromCol - toCol) == 1;
+    };
+
     auto finishMove = [&](const std::string &moveFrom, const std::string &moveTo,
                           int promotionType)
     {
@@ -98,12 +131,18 @@ int main()
                                      toRow == homeRow && toCol == 2;
         const bool promotes = type == 1 && toRow == (whiteTurn ? 0 : 7);
         const bool moverWasWhite = whiteTurn;
-        const bool didCapture = std::abs(board.squares[toRow][toCol]) != 0;
-        const std::string capturedPiece = getPieceName(board.squares[toRow][toCol]);
+        const bool movedKing = type == 6;
+        const bool enPassantCapture = isEnPassantMove(moveFrom, moveTo);
+        const bool didCapture = std::abs(board.squares[toRow][toCol]) != 0 || enPassantCapture;
+        const std::string capturedPiece = enPassantCapture ? "Pawn" :
+                                          getPieceName(board.squares[toRow][toCol]);
+        const bool pawnDoubleStep = type == 1 && std::abs(toRow - fromRow) == 2;
 
         // Leave history and turn state unchanged when the attempted move is illegal.
         if (!board.movePiece(moveFrom, moveTo, whiteTurn, promotionType))
             return false;
+
+        enPassantPawnSquare = pawnDoubleStep ? moveTo : "";
 
         if (board.isCheckmate(!whiteTurn))
             history.push_back("Checkmate " + movedPieceName + " (" + moveFrom + " to " + moveTo + ")");
@@ -114,6 +153,9 @@ int main()
         else if (promotes)
             history.push_back("Pawn promotes to " + promotionTypeName(promotionType) +
                               " (" + moveFrom + " to " + moveTo + ")");
+        else if (enPassantCapture)
+            history.push_back(movedPieceName + " Captures Pawn en passant (" +
+                              moveFrom + " to " + moveTo + ")");
         else if (didCapture)
             history.push_back(movedPieceName + " Captures " + capturedPiece + " (" + moveFrom + " to " + moveTo + ")");
         else
@@ -122,6 +164,8 @@ int main()
         std::cout << history.size() << ". " << (moverWasWhite ? "White: " : "Black: ")
                   << history.back() << std::endl;
         whiteTurn = !whiteTurn;
+        if (movedKing) ++kingMoveCounts[moverWasWhite ? 0 : 1];
+        const int repetitionCount = ++positionCounts[board.positionKey(whiteTurn)];
         // The new side to move loses by checkmate, or draws by stalemate if it has no legal reply.
         if (board.isCheckmate(whiteTurn))
         {
@@ -133,6 +177,21 @@ int main()
         {
             gameOver = true;
             gameOverMessage = "Draw by stalemate!";
+        }
+        else if (board.isInsufficientMaterial())
+        {
+            gameOver = true;
+            gameOverMessage = "Draw: insufficient material!";
+        }
+        else if (repetitionCount >= 3)
+        {
+            gameOver = true;
+            gameOverMessage = "Draw by threefold repetition!";
+        }
+        else if (kingMoveCounts[0] > 50 || kingMoveCounts[1] > 50)
+        {
+            gameOver = true;
+            gameOverMessage = "Draw after 50 king moves!";
         }
         return true;
     };
@@ -165,6 +224,13 @@ int main()
     // Run the input and drawing loop until the user closes the window.
     while (!WindowShouldClose())
     {
+        if (gameStarted && !gameOver && !promotionPending && whiteTurn != humanWhite)
+        {
+            std::string botFrom, botTo;
+            if (bot.chooseMove(board, whiteTurn, botFrom, botTo))
+                finishMove(botFrom, botTo, 5);
+        }
+
         // Convert the mouse position to a board row and column.
         int col = GetMouseX() / SIZE, row = GetMouseY() / SIZE;
 
@@ -186,14 +252,35 @@ int main()
             gameOverMessage.clear();
             from.clear();
             history.clear();
+            positionCounts.clear();
+            positionCounts[board.positionKey(whiteTurn)] = 1;
+            kingMoveCounts[0] = kingMoveCounts[1] = 0;
             promotionPending = false;
             promotionError = false;
+            enPassantPawnSquare.clear();
             promotionFrom.clear();
             promotionTo.clear();
             promotionInput.clear();
         }
+        if (!gameStarted && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+        {
+            const int choiceY = SIZE * 3;
+            if (GetMouseY() >= choiceY && GetMouseY() < choiceY + SIZE)
+            {
+                if (GetMouseX() >= SIZE && GetMouseX() < SIZE * 3)
+                {
+                    humanWhite = true;
+                    gameStarted = true;
+                }
+                else if (GetMouseX() >= SIZE * 5 && GetMouseX() < SIZE * 7)
+                {
+                    humanWhite = false;
+                    gameStarted = true;
+                }
+            }
+        }
         // Handle a left click only when it lands inside the board.
-        if (!gameOver && !promotionPending && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
+        if (gameStarted && whiteTurn == humanWhite && !gameOver && !promotionPending && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
             col >= 0 && col < 8 && row >= 0 && row < 8)
         {
             // Convert the clicked array position to algebraic notation (for example, e2).
@@ -323,12 +410,22 @@ int main()
                 if (!from.empty() && legalMoves[r][c])
                     DrawRectangle(c * SIZE, r * SIZE, SIZE, SIZE, Fade(YELLOW, 0.35f));
 
-                // Draw the square's algebraic coordinate in its lower-right corner.
-                const char *name = TextFormat("%c%c", 'a' + c, '8' - r);
-                Vector2 textSize = MeasureTextEx(labelFont, name, 20, 0);
-                Vector2 position = {(c + 1) * SIZE - textSize.x - 3,
-                                    (r + 1) * SIZE - textSize.y - 1};
-                DrawTextEx(labelFont, name, position, 20, 0, BLACK);
+                // Put rank numbers along the left edge and file letters on the top and bottom edges.
+                if (c == 0)
+                {
+                    const char *rank = TextFormat("%c", '8' - r);
+                    Vector2 rankSize = MeasureTextEx(labelFont, rank, 20, 0);
+                    Vector2 rankPosition = {3, (r + 1) * SIZE - rankSize.y - 1};
+                    DrawTextEx(labelFont, rank, rankPosition, 20, 0, BLACK);
+                }
+                if (r == 0 || r == 7)
+                {
+                    const char *file = TextFormat("%c", 'a' + c);
+                    Vector2 fileSize = MeasureTextEx(labelFont, file, 20, 0);
+                    const float fileY = r == 0 ? r * SIZE + 1 : (r + 1) * SIZE - fileSize.y - 1;
+                    Vector2 filePosition = {(c + 1) * SIZE - fileSize.x - 3, fileY};
+                    DrawTextEx(labelFont, file, filePosition, 20, 0, BLACK);
+                }
 
                 int p = board.squares[r][c];
                 if (p == 0)
@@ -352,8 +449,34 @@ int main()
                 }
             }
         }
+        if (!gameStarted)
+        {
+            DrawRectangle(0, 0, SIZE * 8, SIZE * 8, Fade(BLACK, 0.88f));
+            const char *prompt = "Choose your side";
+            Vector2 promptSize = MeasureTextEx(labelFont, prompt, 40, 0);
+            DrawTextEx(labelFont, prompt, {(SIZE * 8 - promptSize.x) / 2, 250}, 40, 0, WHITE);
+            const Rectangle whiteButton = {(float)SIZE, (float)(SIZE * 3),
+                                           (float)(SIZE * 2), (float)SIZE};
+            const Rectangle blackButton = {(float)(SIZE * 5), (float)(SIZE * 3),
+                                           (float)(SIZE * 2), (float)SIZE};
+            const Vector2 mousePosition = GetMousePosition();
+            DrawRectangleRec(whiteButton,
+                             CheckCollisionPointRec(mousePosition, whiteButton) ? GRAY : DARKGRAY);
+            DrawRectangleRec(blackButton,
+                             CheckCollisionPointRec(mousePosition, blackButton) ? GRAY : DARKGRAY);
+            const char *whiteLabel = "White";
+            Vector2 whiteLabelSize = MeasureTextEx(labelFont, whiteLabel, 40, 0);
+            DrawTextEx(labelFont, whiteLabel,
+                       {SIZE + (SIZE * 2 - whiteLabelSize.x) / 2,
+                        SIZE * 3 + (SIZE - whiteLabelSize.y) / 2}, 40, 0, WHITE);
+            const char *blackLabel = "Black";
+            Vector2 blackLabelSize = MeasureTextEx(labelFont, blackLabel, 40, 0);
+            DrawTextEx(labelFont, blackLabel,
+                       {SIZE * 5 + (SIZE * 2 - blackLabelSize.x) / 2,
+                        SIZE * 3 + (SIZE - blackLabelSize.y) / 2}, 40, 0, WHITE);
+        }
         // Cover the board with a modal chooser while the pawn promotion awaits a piece choice.
-        if (promotionPending)
+        if (gameStarted && promotionPending)
         {
             DrawRectangle(0, 0, SIZE * 8, SIZE * 8, Fade(BLACK, 0.94f));
             auto drawCenteredPrompt = [&](const std::string &text, float y, Color color)
@@ -371,7 +494,7 @@ int main()
                 drawCenteredPrompt("Invalid choice. Try Queen, Rook, Bishop, or Knight.",
                                    510, RED);
         }
-        // Show the result and restart control after checkmate or stalemate.
+        // Show the result and restart control after the game ends.
         else if (gameOver)
         {
             DrawRectangle(0, 0, SIZE * 8, 48, BLACK);

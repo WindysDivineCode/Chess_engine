@@ -295,3 +295,60 @@ bool Board::isCheckmate(bool whiteSide) const {
     return true;
 }
 
+
+bool Board::isInsufficientMaterial() const {
+    int minorPieces = 0;
+    bool bishopsOnly = true;
+    int bishopSquareColor = -1;
+    for (int row = 0; row < 8; ++row) {
+        for (int col = 0; col < 8; ++col) {
+            const int piece = std::abs(squares[row][col]);
+            if (piece == 0 || piece == 6) continue;
+            if (piece != 3 && piece != 4) return false;
+            ++minorPieces;
+            if (piece == 3) bishopsOnly = false;
+            if (piece == 4) {
+                const int squareColor = (row + col) % 2;
+                if (bishopSquareColor == -1) bishopSquareColor = squareColor;
+                else if (bishopSquareColor != squareColor) bishopsOnly = false;
+            }
+        }
+    }
+    return minorPieces <= 1 || (bishopsOnly && minorPieces > 0);
+}
+
+std::string Board::positionKey(bool whiteToMove) const {
+    std::string key;
+    key.reserve(72);
+    for (int row = 0; row < 8; ++row)
+        for (int col = 0; col < 8; ++col)
+            key.push_back(static_cast<char>('0' + squares[row][col] + 6));
+    key.push_back(whiteToMove ? 'w' : 'b');
+    key.push_back(whiteKingSideCastle_ ? 'K' : '-');
+    key.push_back(whiteQueenSideCastle_ ? 'Q' : '-');
+    key.push_back(blackKingSideCastle_ ? 'k' : '-');
+    key.push_back(blackQueenSideCastle_ ? 'q' : '-');
+    bool legalEnPassant = false;
+    int enPassantTargetRow = -1;
+    if (enPassantPawnRow_ >= 0) {
+        const int pawnCode = whiteToMove ? 1 : -1;
+        enPassantTargetRow = enPassantPawnRow_ + (whiteToMove ? -1 : 1);
+        for (int fromCol = enPassantPawnCol_ - 1; fromCol <= enPassantPawnCol_ + 1; fromCol += 2) {
+            if (fromCol < 0 || fromCol > 7 || squares[enPassantPawnRow_][fromCol] != pawnCode) continue;
+            const std::string from = {char('a' + fromCol), char('8' - enPassantPawnRow_)};
+            const std::string to = {char('a' + enPassantPawnCol_), char('8' - enPassantTargetRow)};
+            Board trial = *this;
+            if (trial.movePiece(from, to, whiteToMove)) {
+                legalEnPassant = true;
+                break;
+            }
+        }
+    }
+    if (legalEnPassant) {
+        key.push_back(static_cast<char>('a' + enPassantPawnCol_));
+        key.push_back(static_cast<char>('8' - enPassantTargetRow));
+    } else {
+        key += "--";
+    }
+    return key;
+}
