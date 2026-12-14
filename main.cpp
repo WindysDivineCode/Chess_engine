@@ -13,149 +13,171 @@
 
 // Render the board and every game interface overlay for the current frame.
 void display(const Board &board, const Texture2D (&textures)[2][6], Font labelFont,
-             int SIZE, int BOARD_SIZE, int MOVE_PANEL_WIDTH, bool flipBoard,
-             const std::string &from, const bool (&legalMoves)[8][8],
-             const std::vector<std::string> &history, bool online, bool gameStarted,
-             bool promotionPending, const std::string &promotionInput, bool promotionError,
-             bool gameOver, const std::string &gameOverMessage, int restartButtonY)
+                    int SIZE, int BOARD_SIZE, int MOVE_PANEL_WIDTH, bool flipBoard,
+                    const std::string &from, const bool (&legalMoves)[8][8],
+                    const std::vector<std::string> &history, bool online, bool gameStarted,
+                    bool promotionPending, const std::string &promotionInput, bool promotionError,
+                    bool gameOver, const std::string &gameOverMessage, int restartButtonY,
+                    bool modeChosen)
 {
 
-    // Draw the board, square labels, and pieces for this frame.
-    BeginDrawing();
-    ClearBackground(Color{28, 28, 28, 255});
-    for (int screenR = 0; screenR < 8; screenR++)
-    {
-        for (int screenC = 0; screenC < 8; screenC++)
+        // Draw the board, square labels, and pieces for this frame.
+        BeginDrawing();
+        ClearBackground(Color{28, 28, 28, 255});
+        for (int screenR = 0; screenR < 8; screenR++)
         {
-            const int r = flipBoard ? 7 - screenR : screenR;
-            const int c = flipBoard ? 7 - screenC : screenC;
-            Color color = (r + c) % 2 == 0 ? BEIGE : Color{96, 80, 64, 255};
-            if (!from.empty() && c == from[0] - 'a' && r == '8' - from[1])
-                color = YELLOW;
-            DrawRectangle(screenC * SIZE, screenR * SIZE, SIZE, SIZE, color);
-            if (!from.empty() && legalMoves[r][c])
-                DrawRectangle(screenC * SIZE, screenR * SIZE, SIZE, SIZE, Fade(YELLOW, 0.35f));
+            for (int screenC = 0; screenC < 8; screenC++)
+            {
+                const int r = flipBoard ? 7 - screenR : screenR;
+                const int c = flipBoard ? 7 - screenC : screenC;
+                Color color = (r + c) % 2 == 0 ? BEIGE : Color{96, 80, 64, 255};
+                if (!from.empty() && c == from[0] - 'a' && r == '8' - from[1])
+                    color = YELLOW;
+                DrawRectangle(screenC * SIZE, screenR * SIZE, SIZE, SIZE, color);
+                if (!from.empty() && legalMoves[r][c])
+                    DrawRectangle(screenC * SIZE, screenR * SIZE, SIZE, SIZE, Fade(YELLOW, 0.35f));
 
-            if (screenC == 0)
-            {
-                const char *rank = TextFormat("%c", '8' - r);
-                Vector2 rankSize = MeasureTextEx(labelFont, rank, 20, 0);
-                Vector2 rankPosition = {3, (screenR + 1) * SIZE - rankSize.y - 1};
-                DrawTextEx(labelFont, rank, rankPosition, 20, 0, BLACK);
-            }
-            if (screenR == 0 || screenR == 7)
-            {
-                const char *file = TextFormat("%c", 'a' + c);
-                Vector2 fileSize = MeasureTextEx(labelFont, file, 20, 0);
-                const float fileY = screenR == 0 ? screenR * SIZE + 1 : (screenR + 1) * SIZE - fileSize.y - 1;
-                Vector2 filePosition = {(screenC + 1) * SIZE - fileSize.x - 3, fileY};
-                DrawTextEx(labelFont, file, filePosition, 20, 0, BLACK);
-            }
+                if (screenC == 0)
+                {
+                    const char *rank = TextFormat("%c", '8' - r);
+                    Vector2 rankSize = MeasureTextEx(labelFont, rank, 20, 0);
+                    Vector2 rankPosition = {3, (screenR + 1) * SIZE - rankSize.y - 1};
+                    DrawTextEx(labelFont, rank, rankPosition, 20, 0, BLACK);
+                }
+                if (screenR == 0 || screenR == 7)
+                {
+                    const char *file = TextFormat("%c", 'a' + c);
+                    Vector2 fileSize = MeasureTextEx(labelFont, file, 20, 0);
+                    const float fileY = screenR == 0 ? screenR * SIZE + 1 : (screenR + 1) * SIZE - fileSize.y - 1;
+                    Vector2 filePosition = {(screenC + 1) * SIZE - fileSize.x - 3, fileY};
+                    DrawTextEx(labelFont, file, filePosition, 20, 0, BLACK);
+                }
 
-            int p = board.squares[r][c];
-            if (p == 0)
-                continue;
-            int color_index = p > 0 ? 0 : 1;
-            int type_index = std::abs(p) - 1;
-            float scale = (std::abs(p) == 1) ? 0.55f : 0.70f;
-            float pieceSize = SIZE * scale;
-            float margin = (SIZE - pieceSize) / 2;
-            Vector2 piecePos = {screenC * SIZE + margin, screenR * SIZE + margin};
-            Texture2D tex = textures[color_index][type_index];
-            DrawTextureEx(tex, piecePos, 0.0f, pieceSize / tex.width, WHITE);
-            if (!from.empty() && legalMoves[r][c] && board.squares[r][c] != 0)
-            {
-                Rectangle target = {(float)(screenC * SIZE), (float)(screenR * SIZE), (float)SIZE, (float)SIZE};
-                DrawRectangleLinesEx(target, 4, YELLOW);
+                int p = board.squares[r][c];
+                if (p == 0)
+                    continue;
+                int color_index = p > 0 ? 0 : 1;
+                int type_index = std::abs(p) - 1;
+                float scale = (std::abs(p) == 1) ? 0.55f : 0.70f;
+                float pieceSize = SIZE * scale;
+                float margin = (SIZE - pieceSize) / 2;
+                Vector2 piecePos = {screenC * SIZE + margin, screenR * SIZE + margin};
+                Texture2D tex = textures[color_index][type_index];
+                DrawTextureEx(tex, piecePos, 0.0f, pieceSize / tex.width, WHITE);
+                if (!from.empty() && legalMoves[r][c] && board.squares[r][c] != 0)
+                {
+                    Rectangle target = {(float)(screenC * SIZE), (float)(screenR * SIZE), (float)SIZE, (float)SIZE};
+                    DrawRectangleLinesEx(target, 4, YELLOW);
+                }
             }
         }
-    }
-    const int panelX = BOARD_SIZE;
-    DrawRectangle(panelX, 0, MOVE_PANEL_WIDTH, BOARD_SIZE, Color{35, 35, 35, 255});
-    DrawTextEx(labelFont, "Moves", {panelX + 18.0f, 18.0f}, 32, 0, RAYWHITE);
-    DrawLine(panelX + 16, 60, panelX + MOVE_PANEL_WIDTH - 16, 60, GRAY);
-    const int lineHeight = 30;
-    const std::size_t totalTurns = (history.size() + 1) / 2;
-    const int visibleTurns = (BOARD_SIZE - 84) / lineHeight;
-    const std::size_t firstTurn = totalTurns > static_cast<std::size_t>(visibleTurns)
-                                      ? totalTurns - visibleTurns
-                                      : 0;
-    for (std::size_t turn = firstTurn; turn < totalTurns; ++turn)
-    {
-        const std::size_t whiteIndex = turn * 2;
-        std::string moveText = std::to_string(turn + 1) + ". " + history[whiteIndex];
-        if (whiteIndex + 1 < history.size())
-            moveText += "  " + history[whiteIndex + 1];
-        if (moveText.size() > 32)
-            moveText = moveText.substr(0, 29) + "...";
-        const int y = 72 + static_cast<int>(turn - firstTurn) * lineHeight;
-        DrawTextEx(labelFont, moveText.c_str(), {panelX + 16.0f, static_cast<float>(y)},
-                   18, 0, WHITE);
-    }
-    if (online && !gameStarted)
-    {
-        DrawRectangle(0, 0, SIZE * 8, SIZE * 8, Fade(BLACK, 0.88f));
-        DrawTextEx(labelFont, "Waiting for your friend...", {250, 450}, 40, 0, WHITE);
-    }
-    else if (!gameStarted)
-    {
-        DrawRectangle(0, 0, SIZE * 8, SIZE * 8, Fade(BLACK, 0.88f));
-        const char *prompt = "Choose your side";
-        Vector2 promptSize = MeasureTextEx(labelFont, prompt, 40, 0);
-        DrawTextEx(labelFont, prompt, {(SIZE * 8 - promptSize.x) / 2, 250}, 40, 0, WHITE);
-        const Rectangle whiteButton = {(float)SIZE, (float)(SIZE * 3), (float)(SIZE * 2), (float)SIZE};
-        const Rectangle blackButton = {(float)(SIZE * 5), (float)(SIZE * 3), (float)(SIZE * 2), (float)SIZE};
-        const Vector2 mousePosition = GetMousePosition();
-        DrawRectangleRec(whiteButton, CheckCollisionPointRec(mousePosition, whiteButton) ? GRAY : DARKGRAY);
-        DrawRectangleRec(blackButton, CheckCollisionPointRec(mousePosition, blackButton) ? GRAY : DARKGRAY);
-        const char *whiteLabel = "White";
-        Vector2 whiteLabelSize = MeasureTextEx(labelFont, whiteLabel, 40, 0);
-        DrawTextEx(labelFont, whiteLabel,
-                   {SIZE + (SIZE * 2 - whiteLabelSize.x) / 2, SIZE * 3 + (SIZE - whiteLabelSize.y) / 2},
-                   40, 0, WHITE);
-        const char *blackLabel = "Black";
-        Vector2 blackLabelSize = MeasureTextEx(labelFont, blackLabel, 40, 0);
-        DrawTextEx(labelFont, blackLabel,
-                   {SIZE * 5 + (SIZE * 2 - blackLabelSize.x) / 2, SIZE * 3 + (SIZE - blackLabelSize.y) / 2},
-                   40, 0, WHITE);
-    }
-    if (gameStarted && promotionPending)
-    {
-        DrawRectangle(0, 0, SIZE * 8, SIZE * 8, Fade(BLACK, 0.94f));
-        auto drawCenteredPrompt = [&](const std::string &text, float y, Color color)
+        const int panelX = BOARD_SIZE;
+        DrawRectangle(panelX, 0, MOVE_PANEL_WIDTH, BOARD_SIZE, Color{35, 35, 35, 255});
+        DrawTextEx(labelFont, "Moves", {panelX + 18.0f, 18.0f}, 32, 0, RAYWHITE);
+        DrawLine(panelX + 16, 60, panelX + MOVE_PANEL_WIDTH - 16, 60, GRAY);
+        const int lineHeight = 30;
+        const std::size_t totalTurns = (history.size() + 1) / 2;
+        const int visibleTurns = (BOARD_SIZE - 84) / lineHeight;
+        const std::size_t firstTurn = totalTurns > static_cast<std::size_t>(visibleTurns)
+                                          ? totalTurns - visibleTurns
+                                          : 0;
+        for (std::size_t turn = firstTurn; turn < totalTurns; ++turn)
         {
-            Vector2 textSize = MeasureTextEx(labelFont, text.c_str(), 32, 0);
-            Vector2 textPosition = {(SIZE * 8 - textSize.x) / 2, y};
-            DrawTextEx(labelFont, text.c_str(), textPosition, 32, 0, color);
-        };
-        drawCenteredPrompt("Choose: Queen, Rook, Bishop, or Knight", 300, WHITE);
-        drawCenteredPrompt("Type the name or initial: Q, R, B, K (N also works)", 350, WHITE);
-        drawCenteredPrompt("Choice: " + promotionInput, 410, YELLOW);
-        drawCenteredPrompt("Press Enter to promote; Delete cancels", 460, LIGHTGRAY);
-        if (promotionError)
-            drawCenteredPrompt("Invalid choice. Try Queen, Rook, Bishop, or Knight.", 510, RED);
-    }
-    else if (gameOver)
-    {
-        DrawRectangle(0, 0, SIZE * 8, 48, BLACK);
-        Vector2 messageSize = MeasureTextEx(labelFont, gameOverMessage.c_str(), 32, 0);
-        Vector2 messagePosition = {(SIZE * 8 - messageSize.x) / 2, (48 - messageSize.y) / 2};
-        DrawTextEx(labelFont, gameOverMessage.c_str(), messagePosition, 32, 0, WHITE);
-        const int buttonX = SIZE * 2;
-        const int buttonY = restartButtonY;
-        const int buttonWidth = SIZE * 4;
-        const int buttonHeight = SIZE;
-        const Rectangle buttonBounds = {(float)buttonX, (float)buttonY, (float)buttonWidth, (float)buttonHeight};
-        const bool buttonHovered = CheckCollisionPointRec(GetMousePosition(), buttonBounds);
-        DrawRectangle(buttonX, buttonY, buttonWidth, buttonHeight, buttonHovered ? GRAY : BLACK);
-        DrawRectangleLines(buttonX, buttonY, buttonWidth, buttonHeight, WHITE);
-        const char *restartText = "Restart";
-        Vector2 restartSize = MeasureTextEx(labelFont, restartText, 32, 0);
-        Vector2 restartPosition = {buttonX + (buttonWidth - restartSize.x) / 2,
-                                   buttonY + (buttonHeight - restartSize.y) / 2};
-        DrawTextEx(labelFont, restartText, restartPosition, 32, 0, WHITE);
-    }
-    EndDrawing();
+            const std::size_t whiteIndex = turn * 2;
+            std::string moveText = std::to_string(turn + 1) + ". " + history[whiteIndex];
+            if (whiteIndex + 1 < history.size())
+                moveText += "  " + history[whiteIndex + 1];
+            if (moveText.size() > 32)
+                moveText = moveText.substr(0, 29) + "...";
+            const int y = 72 + static_cast<int>(turn - firstTurn) * lineHeight;
+            DrawTextEx(labelFont, moveText.c_str(), {panelX + 16.0f, static_cast<float>(y)},
+                       18, 0, WHITE);
+        }
+        if (online && !gameStarted)
+        {
+            DrawRectangle(0, 0, SIZE * 8, SIZE * 8, Fade(BLACK, 0.88f));
+            DrawTextEx(labelFont, "Waiting for your friend...", {250, 450}, 40, 0, WHITE);
+        }
+        else if (!modeChosen)
+        {
+            DrawRectangle(0, 0, SIZE * 8, SIZE * 8, Fade(BLACK, 0.88f));
+            const char *prompt = "Choose game mode";
+            Vector2 promptSize = MeasureTextEx(labelFont, prompt, 40, 0);
+            DrawTextEx(labelFont, prompt, {(SIZE * 8 - promptSize.x) / 2, 250}, 40, 0, WHITE);
+            const Rectangle botButton = {(float)SIZE, (float)(SIZE * 3), (float)(SIZE * 2), (float)SIZE};
+            const Rectangle onlineButton = {(float)(SIZE * 5), (float)(SIZE * 3), (float)(SIZE * 2), (float)SIZE};
+            const Vector2 mousePosition = GetMousePosition();
+            DrawRectangleRec(botButton, CheckCollisionPointRec(mousePosition, botButton) ? GRAY : DARKGRAY);
+            DrawRectangleRec(onlineButton, CheckCollisionPointRec(mousePosition, onlineButton) ? GRAY : DARKGRAY);
+            const char *botLabel = "Bot";
+            Vector2 botSize = MeasureTextEx(labelFont, botLabel, 40, 0);
+            DrawTextEx(labelFont, botLabel,
+                       {SIZE + (SIZE * 2 - botSize.x) / 2, SIZE * 3 + (SIZE - botSize.y) / 2}, 40, 0, WHITE);
+            const char *onlineLabel = "Online";
+            Vector2 onlineSize = MeasureTextEx(labelFont, onlineLabel, 40, 0);
+            DrawTextEx(labelFont, onlineLabel,
+                       {SIZE * 5 + (SIZE * 2 - onlineSize.x) / 2, SIZE * 3 + (SIZE - onlineSize.y) / 2}, 40, 0, WHITE);
+        }
+        else if (!gameStarted)
+        {
+            DrawRectangle(0, 0, SIZE * 8, SIZE * 8, Fade(BLACK, 0.88f));
+            const char *prompt = "Choose your side";
+            Vector2 promptSize = MeasureTextEx(labelFont, prompt, 40, 0);
+            DrawTextEx(labelFont, prompt, {(SIZE * 8 - promptSize.x) / 2, 250}, 40, 0, WHITE);
+            const Rectangle whiteButton = {(float)SIZE, (float)(SIZE * 3), (float)(SIZE * 2), (float)SIZE};
+            const Rectangle blackButton = {(float)(SIZE * 5), (float)(SIZE * 3), (float)(SIZE * 2), (float)SIZE};
+            const Vector2 mousePosition = GetMousePosition();
+            DrawRectangleRec(whiteButton, CheckCollisionPointRec(mousePosition, whiteButton) ? GRAY : DARKGRAY);
+            DrawRectangleRec(blackButton, CheckCollisionPointRec(mousePosition, blackButton) ? GRAY : DARKGRAY);
+            const char *whiteLabel = "White";
+            Vector2 whiteLabelSize = MeasureTextEx(labelFont, whiteLabel, 40, 0);
+            DrawTextEx(labelFont, whiteLabel,
+                       {SIZE + (SIZE * 2 - whiteLabelSize.x) / 2, SIZE * 3 + (SIZE - whiteLabelSize.y) / 2},
+                       40, 0, WHITE);
+            const char *blackLabel = "Black";
+            Vector2 blackLabelSize = MeasureTextEx(labelFont, blackLabel, 40, 0);
+            DrawTextEx(labelFont, blackLabel,
+                       {SIZE * 5 + (SIZE * 2 - blackLabelSize.x) / 2, SIZE * 3 + (SIZE - blackLabelSize.y) / 2},
+                       40, 0, WHITE);
+        }
+        if (gameStarted && promotionPending)
+        {
+            DrawRectangle(0, 0, SIZE * 8, SIZE * 8, Fade(BLACK, 0.94f));
+            auto drawCenteredPrompt = [&](const std::string &text, float y, Color color)
+            {
+                Vector2 textSize = MeasureTextEx(labelFont, text.c_str(), 32, 0);
+                Vector2 textPosition = {(SIZE * 8 - textSize.x) / 2, y};
+                DrawTextEx(labelFont, text.c_str(), textPosition, 32, 0, color);
+            };
+            drawCenteredPrompt("Choose: Queen, Rook, Bishop, or Knight", 300, WHITE);
+            drawCenteredPrompt("Type the name or initial: Q, R, B, K (N also works)", 350, WHITE);
+            drawCenteredPrompt("Choice: " + promotionInput, 410, YELLOW);
+            drawCenteredPrompt("Press Enter to promote; Delete cancels", 460, LIGHTGRAY);
+            if (promotionError)
+                drawCenteredPrompt("Invalid choice. Try Queen, Rook, Bishop, or Knight.", 510, RED);
+        }
+        else if (gameOver)
+        {
+            DrawRectangle(0, 0, SIZE * 8, 48, BLACK);
+            Vector2 messageSize = MeasureTextEx(labelFont, gameOverMessage.c_str(), 32, 0);
+            Vector2 messagePosition = {(SIZE * 8 - messageSize.x) / 2, (48 - messageSize.y) / 2};
+            DrawTextEx(labelFont, gameOverMessage.c_str(), messagePosition, 32, 0, WHITE);
+            const int buttonX = SIZE * 2;
+            const int buttonY = restartButtonY;
+            const int buttonWidth = SIZE * 4;
+            const int buttonHeight = SIZE;
+            const Rectangle buttonBounds = {(float)buttonX, (float)buttonY, (float)buttonWidth, (float)buttonHeight};
+            const bool buttonHovered = CheckCollisionPointRec(GetMousePosition(), buttonBounds);
+            DrawRectangle(buttonX, buttonY, buttonWidth, buttonHeight, buttonHovered ? GRAY : BLACK);
+            DrawRectangleLines(buttonX, buttonY, buttonWidth, buttonHeight, WHITE);
+            const char *restartText = "Restart";
+            Vector2 restartSize = MeasureTextEx(labelFont, restartText, 32, 0);
+            Vector2 restartPosition = {buttonX + (buttonWidth - restartSize.x) / 2,
+                                       buttonY + (buttonHeight - restartSize.y) / 2};
+            DrawTextEx(labelFont, restartText, restartPosition, 32, 0, WHITE);
+        }
+        EndDrawing();
+
 }
 
 // Accepts a piece name or letter without treating uppercase and lowercase differently.
@@ -222,7 +244,7 @@ void refreshLegalMoves(const Board &board, bool whiteTurn, const std::string &fr
     }
 }
 bool isEnPassantMove(const Board &board, bool whiteTurn, const std::string &enPassantPawnSquare,
-                     const std::string &moveFrom, const std::string &moveTo)
+                    const std::string &moveFrom, const std::string &moveTo)
 {
     if (enPassantPawnSquare.size() != 2 || moveFrom.size() != 2 || moveTo.size() != 2)
         return false;
@@ -236,143 +258,136 @@ bool isEnPassantMove(const Board &board, bool whiteTurn, const std::string &enPa
 }
 struct MoveState
 {
-    Board &board;
-    bool &whiteTurn;
-    bool &gameOver;
-    std::string &gameOverMessage;
-    std::string &enPassantPawnSquare;
-    std::vector<std::string> &history;
-    std::unordered_map<std::string, int> &positionCounts;
-    int &halfmoveClock;
-    NetLink &net;
-    bool online;
-    bool &humanWhite; // Reference: the relay sets it later.
+    Board &board; bool &whiteTurn; bool &gameOver; std::string &gameOverMessage;
+    std::string &enPassantPawnSquare; std::vector<std::string> &history;
+    std::unordered_map<std::string, int> &positionCounts; int &halfmoveClock;
+    NetLink &net; bool online; bool humanWhite;
 };
 
 bool finishMove(MoveState &state, const std::string &moveFrom, const std::string &moveTo, int promotionType)
 {
-    const int fromCol = moveFrom[0] - 'a';
-    const int fromRow = '8' - moveFrom[1];
-    const int toCol = moveTo[0] - 'a';
-    const int toRow = '8' - moveTo[1];
-    const int type = std::abs(state.board.squares[fromRow][fromCol]);
-    const int homeRow = state.whiteTurn ? 7 : 0;
-    const bool kingSideCastle = type == 6 && fromRow == homeRow && fromCol == 4 &&
-                                toRow == homeRow && toCol == 6;
-    const bool queenSideCastle = type == 6 && fromRow == homeRow && fromCol == 4 &&
-                                 toRow == homeRow && toCol == 2;
-    const bool promotes = type == 1 && toRow == (state.whiteTurn ? 0 : 7);
-    const bool moverWasWhite = state.whiteTurn;
-    const bool enPassantCapture = isEnPassantMove(state.board, state.whiteTurn, state.enPassantPawnSquare, moveFrom, moveTo);
-    const bool didCapture = std::abs(state.board.squares[toRow][toCol]) != 0 || enPassantCapture;
-    const bool pawnDoubleStep = type == 1 && std::abs(toRow - fromRow) == 2;
+        const int fromCol = moveFrom[0] - 'a';
+        const int fromRow = '8' - moveFrom[1];
+        const int toCol = moveTo[0] - 'a';
+        const int toRow = '8' - moveTo[1];
+        const int type = std::abs(state.board.squares[fromRow][fromCol]);
+        const int homeRow = state.whiteTurn ? 7 : 0;
+        const bool kingSideCastle = type == 6 && fromRow == homeRow && fromCol == 4 &&
+                                    toRow == homeRow && toCol == 6;
+        const bool queenSideCastle = type == 6 && fromRow == homeRow && fromCol == 4 &&
+                                     toRow == homeRow && toCol == 2;
+        const bool promotes = type == 1 && toRow == (state.whiteTurn ? 0 : 7);
+        const bool moverWasWhite = state.whiteTurn;
+        const bool enPassantCapture = isEnPassantMove(state.board, state.whiteTurn, state.enPassantPawnSquare, moveFrom, moveTo);
+        const bool didCapture = std::abs(state.board.squares[toRow][toCol]) != 0 || enPassantCapture;
+        const bool pawnDoubleStep = type == 1 && std::abs(toRow - fromRow) == 2;
 
-    // Build standard algebraic notation before applying the move, while the
-    // original state.board is available for capture and same-piece disambiguation.
-    std::string notation;
-    if (kingSideCastle)
-        notation = "O-O";
-    else if (queenSideCastle)
-        notation = "O-O-O";
-    else
-    {
-        static const char pieceLetters[] = {' ', ' ', 'R', 'N', 'B', 'Q', 'K'};
-        if (type != 1)
-            notation += pieceLetters[type];
-
-        if (type != 1)
+        // Build standard algebraic notation before applying the move, while the
+        // original state.board is available for capture and same-piece disambiguation.
+        std::string notation;
+        if (kingSideCastle)
+            notation = "O-O";
+        else if (queenSideCastle)
+            notation = "O-O-O";
+        else
         {
-            bool sameFile = false, sameRank = false, ambiguous = false;
-            for (const Board::Move &candidate : state.board.getLegalMoves(state.whiteTurn))
+            static const char pieceLetters[] = {' ', ' ', 'R', 'N', 'B', 'Q', 'K'};
+            if (type != 1)
+                notation += pieceLetters[type];
+
+            if (type != 1)
             {
-                if (candidate.from == moveFrom || candidate.to != moveTo)
-                    continue;
-                const int candidateRow = '8' - candidate.from[1];
-                const int candidateCol = candidate.from[0] - 'a';
-                if (std::abs(state.board.squares[candidateRow][candidateCol]) != type)
-                    continue;
-                ambiguous = true;
-                sameFile = sameFile || candidate.from[0] == moveFrom[0];
-                sameRank = sameRank || candidate.from[1] == moveFrom[1];
+                bool sameFile = false, sameRank = false, ambiguous = false;
+                for (const Board::Move &candidate : state.board.getLegalMoves(state.whiteTurn))
+                {
+                    if (candidate.from == moveFrom || candidate.to != moveTo)
+                        continue;
+                    const int candidateRow = '8' - candidate.from[1];
+                    const int candidateCol = candidate.from[0] - 'a';
+                    if (std::abs(state.board.squares[candidateRow][candidateCol]) != type)
+                        continue;
+                    ambiguous = true;
+                    sameFile = sameFile || candidate.from[0] == moveFrom[0];
+                    sameRank = sameRank || candidate.from[1] == moveFrom[1];
+                }
+                if (ambiguous)
+                {
+                    if (!sameFile)
+                        notation += moveFrom[0];
+                    else if (!sameRank)
+                        notation += moveFrom[1];
+                    else
+                        notation += moveFrom;
+                }
             }
-            if (ambiguous)
+            if (didCapture)
             {
-                if (!sameFile)
+                if (type == 1)
                     notation += moveFrom[0];
-                else if (!sameRank)
-                    notation += moveFrom[1];
-                else
-                    notation += moveFrom;
+                notation += 'x';
             }
+            notation += moveTo;
+            if (promotes)
+                notation += "=" + std::string(1, pieceLetters[promotionType]);
         }
-        if (didCapture)
+
+        // Leave state.history and turn state unchanged when the attempted move is illegal.
+        if (!state.board.movePiece(moveFrom, moveTo, state.whiteTurn, promotionType))
+            return false;
+
+        state.enPassantPawnSquare = pawnDoubleStep ? moveTo : "";
+        
+        if (state.board.isCheckmate(!state.whiteTurn))
+            notation += "#";
+        else if (state.board.isKingChecked(!state.whiteTurn))
+            notation += "+";
+        state.history.push_back(notation);
+
+        std::cout << state.history.size() << ". " << (moverWasWhite ? "White: " : "Black: ")
+                  << state.history.back() << std::endl;
+        if (state.online && moverWasWhite == state.humanWhite) // Send only my own moves.
+            state.net.send(moveFrom + moveTo + std::to_string(promotionType));
+        state.whiteTurn = !state.whiteTurn;
+
+        const int repetitionCount = ++state.positionCounts[state.board.positionKey(state.whiteTurn)];
+
+        if (didCapture || type == 1)
         {
-            if (type == 1)
-                notation += moveFrom[0];
-            notation += 'x';
+            state.halfmoveClock  = 0;
         }
-        notation += moveTo;
-        if (promotes)
-            notation += "=" + std::string(1, pieceLetters[promotionType]);
-    }
+        else
+        {
+            ++state.halfmoveClock ;
+        }    
 
-    // Leave state.history and turn state unchanged when the attempted move is illegal.
-    if (!state.board.movePiece(moveFrom, moveTo, state.whiteTurn, promotionType))
-        return false;
-
-    state.enPassantPawnSquare = pawnDoubleStep ? moveTo : "";
-
-    if (state.board.isCheckmate(!state.whiteTurn))
-        notation += "#";
-    else if (state.board.isKingChecked(!state.whiteTurn))
-        notation += "+";
-    state.history.push_back(notation);
-
-    std::cout << state.history.size() << ". " << (moverWasWhite ? "White: " : "Black: ")
-              << state.history.back() << std::endl;
-    if (state.online && moverWasWhite == state.humanWhite) // Send only my own moves.
-        state.net.send(moveFrom + moveTo + std::to_string(promotionType));
-    state.whiteTurn = !state.whiteTurn;
-
-    const int repetitionCount = ++state.positionCounts[state.board.positionKey(state.whiteTurn)];
-
-    if (didCapture || type == 1)
-    {
-        state.halfmoveClock = 0;
-    }
-    else
-    {
-        ++state.halfmoveClock;
-    }
-
-    // The new side to move loses by checkmate, or draws by stalemate if it has no legal reply.
-    if (state.board.isCheckmate(state.whiteTurn))
-    {
-        state.gameOver = true;
-        state.gameOverMessage = state.whiteTurn ? "Black wins by checkmate!"
-                                                : "White wins by checkmate!";
-    }
-    else if (state.board.isStalemate(state.whiteTurn))
-    {
-        state.gameOver = true;
-        state.gameOverMessage = "Draw by stalemate!";
-    }
-    else if (state.board.isInsufficientMaterial())
-    {
-        state.gameOver = true;
-        state.gameOverMessage = "Draw: insufficient material!";
-    }
-    else if (repetitionCount >= 5)
-    {
-        state.gameOver = true;
-        state.gameOverMessage = "Draw by fivefold repetition!";
-    }
-    else if (state.halfmoveClock >= 100) // 50 moves by each player
-    {
-        state.gameOver = true;
-        state.gameOverMessage = "Draw after 50-moves rule!";
-    }
-    return true;
+        // The new side to move loses by checkmate, or draws by stalemate if it has no legal reply.
+        if (state.board.isCheckmate(state.whiteTurn))
+        {
+            state.gameOver = true;
+            state.gameOverMessage = state.whiteTurn ? "Black wins by checkmate!"
+                                        : "White wins by checkmate!";
+        }
+        else if (state.board.isStalemate(state.whiteTurn))
+        {
+            state.gameOver = true;
+            state.gameOverMessage = "Draw by stalemate!";
+        }
+        else if (state.board.isInsufficientMaterial())
+        {
+            state.gameOver = true;
+            state.gameOverMessage = "Draw: insufficient material!";
+        }
+        else if (repetitionCount >= 5)
+        {
+            state.gameOver = true;
+            state.gameOverMessage = "Draw by fivefold repetition!";
+        }
+        else if (state.halfmoveClock >= 100) // 50 moves by each player
+        {
+            state.gameOver = true;
+            state.gameOverMessage = "Draw after 50-moves rule!";
+        }
+        return true;
 }
 
 // Initialize the window and run a selected chess game mode.
@@ -402,19 +417,16 @@ int main(int argc, char *argv[])
     const std::string mode = argc > 1 ? argv[1] : "";
     const bool hosting = mode == "host";
     const bool joining = mode == "join" && argc > 2;
-    const bool relay = mode == "relay" && argc > 3; // relay <server> <room code>
-    const bool online = hosting || joining || relay;
-    bool paired = !relay; // The relay says when a friend has arrived.
+    const bool online = hosting || joining;
+    bool modeChosen = online;
     bool remoteRestart = false;
-    if ((hosting && !net.host(5555)) || ((joining || relay) && !net.join(argv[2], 5555)))
+    if ((hosting && !net.host(5555)) || (joining && !net.join(argv[2], 5555)))
     {
         std::cout << "Could not start the network game." << std::endl;
         return 1;
     }
     if (online)
-        humanWhite = hosting; // The host plays White (the relay assigns colors itself).
-    if (relay)
-        net.send(std::string("room ") + argv[3]);
+        humanWhite = hosting; // The host plays White.
     bool flipBoard = !humanWhite;
 
     // Create an 8-by-8 window and configure drawing resources.
@@ -449,13 +461,7 @@ int main(int argc, char *argv[])
         std::string message;
         if (online && net.poll(message))
         {
-            if (!paired && (message == "start white" || message == "start black"))
-            {
-                humanWhite = message == "start white";
-                flipBoard = !humanWhite; // Show my own pieces at the bottom.
-                paired = true;
-            }
-            else if (message == "restart" && gameOver)
+            if (message == "restart" && gameOver)
                 remoteRestart = true;
             // A move looks like "e2e45". Check it before using it as array indexes.
             else if (!gameOver && whiteTurn != humanWhite && message.size() == 5 &&
@@ -464,7 +470,7 @@ int main(int argc, char *argv[])
                      message[4] >= '2' && message[4] <= '5')
                 finishMove(moveState, message.substr(0, 2), message.substr(2, 2), message[4] - '0');
         }
-        if (online && ((net.connected() && paired) || net.lost()))
+        if (online && net.connected())
             gameStarted = true;
         if (online && net.lost())
         {
@@ -494,11 +500,11 @@ int main(int argc, char *argv[])
         const int restartButtonWidth = SIZE * 4;
         const int restartButtonHeight = SIZE;
         const bool restartClicked = gameOver && !net.lost() &&
-                                    IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
-                                    GetMouseX() >= restartButtonX &&
-                                    GetMouseX() < restartButtonX + restartButtonWidth &&
-                                    GetMouseY() >= restartButtonY &&
-                                    GetMouseY() < restartButtonY + restartButtonHeight;
+            IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
+            GetMouseX() >= restartButtonX &&
+            GetMouseX() < restartButtonX + restartButtonWidth &&
+            GetMouseY() >= restartButtonY &&
+            GetMouseY() < restartButtonY + restartButtonHeight;
         if (restartClicked && online)
             net.send("restart");
         if (restartClicked || remoteRestart)
@@ -512,7 +518,7 @@ int main(int argc, char *argv[])
             history.clear();
             positionCounts.clear();
             positionCounts[board.positionKey(whiteTurn)] = 1;
-            halfmoveClock = 0;
+            halfmoveClock  = 0;
             promotionPending = false;
             promotionError = false;
             enPassantPawnSquare.clear();
@@ -521,7 +527,23 @@ int main(int argc, char *argv[])
             promotionInput.clear();
             remoteRestart = false;
         }
-        if (!online && !gameStarted && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+        if (!online && !modeChosen && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+        {
+            const int choiceY = SIZE * 3;
+            if (GetMouseY() >= choiceY && GetMouseY() < choiceY + SIZE)
+            {
+                if (GetMouseX() >= SIZE && GetMouseX() < SIZE * 3)
+                    modeChosen = true;
+                else if (GetMouseX() >= SIZE * 5 && GetMouseX() < SIZE * 7)
+                {
+                    const std::string hostScript = std::string(GetApplicationDirectory()) + "host.bat";
+                    const std::string command = "start \"\" \"" + hostScript + "\"";
+                    std::system(command.c_str());
+                    break;
+                }
+            }
+        }
+        else if (!online && modeChosen && !gameStarted && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
         {
             const int choiceY = SIZE * 3;
 
@@ -661,7 +683,7 @@ int main(int argc, char *argv[])
         display(board, textures, labelFont, SIZE, BOARD_SIZE, MOVE_PANEL_WIDTH,
                 flipBoard, from, legalMoves, history, online, gameStarted,
                 promotionPending, promotionInput, promotionError, gameOver,
-                gameOverMessage, restartButtonY);
+                gameOverMessage, restartButtonY, modeChosen);
     }
 
     // Release GPU textures and the shared font before closing the raylib window.
