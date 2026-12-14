@@ -6,7 +6,6 @@ class Board;
 // Names the piece types used by the polymorphic movement rules.
 enum class PieceType { Pawn, Rook, Knight, Bishop, Queen, King };
 
-std::string getPieceName(int piece);
 // Base class for a piece's movement rule.
 // Coordinates use board columns for x (a=0..h=7) and rows for y (8=0..1=7).
 class Piece {
