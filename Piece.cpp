@@ -25,19 +25,6 @@ bool pathIsClear(int fromX, int fromY, int toX, int toY, const Board& board) {
     return true;
 }
 }
-namespace {
-    std::string lastMovedPiece;
-}
-
-
-std::string getPieceName(int piece) {
-    if (piece == 0 || std::abs(piece) > 6)
-        return "Unknown";
-
-    const std::string names[] = {"Pawn", "Rook", "Knight", "Bishop", "Queen", "King"};
-    return names[std::abs(piece) - 1];
-}
-
 
 
 bool Pawn::canMoveTo(int x, int y, const Board& board) const {

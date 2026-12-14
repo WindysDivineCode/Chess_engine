@@ -117,16 +117,16 @@ Board::Board()
         {1,  1,  1,  1,  1,  1,  1,  1},
         { 2,  3,  4,  5,  6,  4, 3,  2}
     }; */
-    int startingPosition[8][8] = {
-    { 0, -6,  0,  0, -2,  0,  0,  0},   // black king b8, black rook e8
-    { 0,  0,  0,  0,  0,  0,  0,  0},
-    { 0,  0,  0,  0,  0,  0,  0,  0},
-    { 0,  0,  0,  0,  0,  0,  0,  0},   // castling-out-of-check test
-    { 0,  0,  0,  0,  0,  0,  0,  0},
-    { 0,  0,  0,  0,  0,  0,  0,  0},
-    { 0,  0,  0,  0,  0,  0,  0,  0},
-    { 2,  0,  0,  0,  6,  0,  0,  2}    // white rook a1, king e1, rook h1
-};
+    int startingPosition[8][8] = {// standard starting position
+          {-2,-3,-4,-5,-6,-4,-3,-2},
+          {-1,-1,-1,-1,-1,-1,-1,-1},
+          {0, 0, 0, 0, 0, 0, 0, 0},
+          {0, 0, 0, 0, 0, 0, 0, 0},
+          {0, 0, 0, 0, 0, 0, 0, 0},
+          {0, 0, 0, 0, 0, 0, 0, 0},
+          {1, 1, 1, 1, 1, 1, 1, 1},
+          {2, 3, 4, 5, 6, 4, 3, 2}
+        };
 
     // Copy the starting layout into the board's square array.
     for (int row = 0; row < 8; ++row)
@@ -332,6 +332,10 @@ bool Board::movePiece(const std::string &from, const std::string &to, bool white
     }
     return true;
 }
+bool Board::isKingChecked(bool whiteSide) const
+{
+    return isKingInCheck(*this, whiteSide);
+}
 
 // Stalemate requires no legal moves while the side to move is not in check.
 bool Board::isStalemate(bool whiteSide) const
@@ -415,7 +419,8 @@ bool Board::isInsufficientMaterial() const
     return minorPieces <= 1 || (bishopsOnly && minorPieces > 0);
 }
 
-std::string Board::positionKey(bool whiteToMove) const {
+std::string Board::positionKey(bool whiteToMove) const
+{
     std::string key;
     key.reserve(72);
     for (int row = 0; row < 8; ++row)
@@ -428,27 +433,32 @@ std::string Board::positionKey(bool whiteToMove) const {
     key.push_back(blackQueenSideCastle_ ? 'q' : '-');
     bool legalEnPassant = false;
     int enPassantTargetRow = -1;
-    if (enPassantPawnRow_ >= 0) {
+    if (enPassantPawnRow_ >= 0)
+    {
         const int pawnCode = whiteToMove ? 1 : -1;
         enPassantTargetRow = enPassantPawnRow_ + (whiteToMove ? -1 : 1);
-        for (int fromCol = enPassantPawnCol_ - 1; fromCol <= enPassantPawnCol_ + 1; fromCol += 2) {
-            if (fromCol < 0 || fromCol > 7 || squares[enPassantPawnRow_][fromCol] != pawnCode) continue;
+        for (int fromCol = enPassantPawnCol_ - 1; fromCol <= enPassantPawnCol_ + 1; fromCol += 2)
+        {
+            if (fromCol < 0 || fromCol > 7 || squares[enPassantPawnRow_][fromCol] != pawnCode)
+                continue;
             const std::string from = {char('a' + fromCol), char('8' - enPassantPawnRow_)};
             const std::string to = {char('a' + enPassantPawnCol_), char('8' - enPassantTargetRow)};
             Board trial = *this;
-            if (trial.movePiece(from, to, whiteToMove)) {
+            if (trial.movePiece(from, to, whiteToMove))
+            {
                 legalEnPassant = true;
                 break;
             }
         }
     }
-    if (legalEnPassant) {
+    if (legalEnPassant)
+    {
         key.push_back(static_cast<char>('a' + enPassantPawnCol_));
         key.push_back(static_cast<char>('8' - enPassantTargetRow));
-    } else {
+    }
+    else
+    {
         key += "--";
     }
     return key;
 }
-
-
