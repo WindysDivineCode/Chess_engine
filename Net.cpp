@@ -56,6 +56,7 @@ bool NetLink::host(int port) {
     if (listener_ < 0) return false;
     sockaddr_in address = makeAddress(port);
     address.sin_addr.s_addr = htonl(INADDR_ANY);
+    // Listen on every local interface so another machine can connect to this host.
     return bind(static_cast<Socket>(listener_),
                 reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0 &&
            listen(static_cast<Socket>(listener_), 1) == 0;
@@ -90,6 +91,7 @@ void NetLink::drop() {
 
 void NetLink::send(const std::string& line) {
     if (peer_ < 0) return;
+    // Newline-delimited messages let poll() reconstruct messages across TCP packets.
     const std::string data = line + "\n";
     std::size_t sent = 0;
     while (sent < data.size()) {
@@ -111,7 +113,8 @@ bool NetLink::poll(std::string& line) {
         const int n = static_cast<int>(recv(static_cast<Socket>(peer_), chunk, sizeof(chunk), 0));
         if (n <= 0) drop();
         else buffer_.append(chunk, static_cast<std::size_t>(n));
-        if (buffer_.size() > 1024) { buffer_.clear(); drop(); } // Not our protocol.
+        // Bound memory use if a peer sends an oversized or unterminated message.
+        if (buffer_.size() > 1024) { buffer_.clear(); drop(); }
     }
 
     // TCP may split or merge messages, so hand out one complete line at a time.

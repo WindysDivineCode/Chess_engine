@@ -22,6 +22,8 @@ bool RandomBot::chooseMove(const Board& board, bool whiteSide,
 {
     std::vector<Board::Move> legalMoves;
     for (const Board::Move& move : board.getLegalMoves(whiteSide))
+        // getLegalMoves returns four variants for a promotion square; keep the
+        // queen variant so the bot makes one choice per destination.
         if (move.promotionType == 5)
             legalMoves.push_back(move);
     if (legalMoves.empty()) return false;

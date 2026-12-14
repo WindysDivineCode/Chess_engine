@@ -76,6 +76,7 @@ void display(const Board &board, const Texture2D (&textures)[2][6], Font labelFo
         DrawTextEx(labelFont, "Moves", {panelX + 18.0f, 18.0f}, 32, 0, RAYWHITE);
         DrawLine(panelX + 16, 60, panelX + MOVE_PANEL_WIDTH - 16, 60, GRAY);
         const int lineHeight = 30;
+        // Keep the most recent full turns visible when the move list gets long.
         const std::size_t totalTurns = (history.size() + 1) / 2;
         const int visibleTurns = (BOARD_SIZE - 84) / lineHeight;
         const std::size_t firstTurn = totalTurns > static_cast<std::size_t>(visibleTurns)
@@ -292,6 +293,7 @@ bool finishMove(MoveState &state, const std::string &moveFrom, const std::string
         else
         {
             static const char pieceLetters[] = {' ', ' ', 'R', 'N', 'B', 'Q', 'K'};
+            // Add file/rank information only when another same-type piece can reach this square.
             if (type != 1)
                 notation += pieceLetters[type];
 
@@ -345,7 +347,8 @@ bool finishMove(MoveState &state, const std::string &moveFrom, const std::string
 
         std::cout << state.history.size() << ". " << (moverWasWhite ? "White: " : "Black: ")
                   << state.history.back() << std::endl;
-        if (state.online && moverWasWhite == state.humanWhite) // Send only my own moves.
+        // The local side sends its move; the other computer receives it over TCP.
+        if (state.online && moverWasWhite == state.humanWhite)
             state.net.send(moveFrom + moveTo + std::to_string(promotionType));
         state.whiteTurn = !state.whiteTurn;
 
@@ -418,6 +421,7 @@ int main(int argc, char *argv[])
     const bool hosting = mode == "host";
     const bool joining = mode == "join" && argc > 2;
     const bool online = hosting || joining;
+    // Command-line host/join sessions skip the local mode menu.
     bool modeChosen = online;
     bool remoteRestart = false;
     if ((hosting && !net.host(5555)) || (joining && !net.join(argv[2], 5555)))
@@ -459,6 +463,7 @@ int main(int argc, char *argv[])
     while (!WindowShouldClose())
     {
         std::string message;
+        // Poll once each frame so network input never stalls drawing or mouse input.
         if (online && net.poll(message))
         {
             if (message == "restart" && gameOver)
@@ -527,6 +532,7 @@ int main(int argc, char *argv[])
             promotionInput.clear();
             remoteRestart = false;
         }
+        // A mode-selection click must not also be treated as a side-selection click.
         if (!online && !modeChosen && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
         {
             const int choiceY = SIZE * 3;
@@ -536,6 +542,7 @@ int main(int argc, char *argv[])
                     modeChosen = true;
                 else if (GetMouseX() >= SIZE * 5 && GetMouseX() < SIZE * 7)
                 {
+                    // Resolve the script beside the executable, independent of the launch directory.
                     const std::string hostScript = std::string(GetApplicationDirectory()) + "host.bat";
                     const std::string command = "start \"\" \"" + hostScript + "\"";
                     std::system(command.c_str());
