@@ -2,9 +2,9 @@
 #include "Board.h"
 #include <cstdlib>
 #include <ctime>
-#include <utility>
 #include <vector>
 
+// Seed the shared pseudo-random generator once for move selection.
 RandomBot::RandomBot()
 {
     static bool seeded = false;
@@ -15,28 +15,18 @@ RandomBot::RandomBot()
     }
 }
 
+// Choose a uniformly random legal move. Promotion moves use a queen because
+// this interface returns only the move endpoints, not a promotion choice.
 bool RandomBot::chooseMove(const Board& board, bool whiteSide,
                            std::string& moveFrom, std::string& moveTo) const
 {
-    std::vector<std::pair<std::string, std::string>> legalMoves;
-    for (int fromRow = 0; fromRow < 8; ++fromRow)
-        for (int fromCol = 0; fromCol < 8; ++fromCol)
-        {
-            const int piece = board.squares[fromRow][fromCol];
-            if (piece == 0 || (piece > 0) != whiteSide) continue;
-            const std::string from = {char('a' + fromCol), char('8' - fromRow)};
-            for (int toRow = 0; toRow < 8; ++toRow)
-                for (int toCol = 0; toCol < 8; ++toCol)
-                {
-                    const std::string to = {char('a' + toCol), char('8' - toRow)};
-                    Board trial = board;
-                    if (trial.movePiece(from, to, whiteSide, 5))
-                        legalMoves.emplace_back(from, to);
-                }
-        }
+    std::vector<Board::Move> legalMoves;
+    for (const Board::Move& move : board.getLegalMoves(whiteSide))
+        if (move.promotionType == 5)
+            legalMoves.push_back(move);
     if (legalMoves.empty()) return false;
     const auto& choice = legalMoves[static_cast<std::size_t>(std::rand()) % legalMoves.size()];
-    moveFrom = choice.first;
-    moveTo = choice.second;
+    moveFrom = choice.from;
+    moveTo = choice.to;
     return true;
 }
