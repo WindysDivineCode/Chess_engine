@@ -50,12 +50,11 @@ std::string promotionTypeName(int type)
 // Initialize the window and run a selected chess game mode.
 int main()
 {
+    constexpr int MINIMAX_DEPTH = 3;
     const int SIZE = 120; // Pixel width and height of each board square.
     Board board;
-    RandomBot bot;
+    MinimaxBot bot(MINIMAX_DEPTH);
     bool gameStarted = false;
-    bool modeSelected = false;
-    bool playAgainstBot = true;
     bool humanWhite = true;
     bool whiteTurn = true; // White moves first; this switches after a valid move.
     bool gameOver = false;
@@ -78,7 +77,7 @@ int main()
     SetTextureFilter(labelFont.texture, TEXTURE_FILTER_TRILINEAR);
     std::vector<std::string> history; // Successful moves, in the order they were played.
     std::unordered_map<std::string, int> positionCounts;
-    int halfmoveClock ;
+    int halfmoveClock = 0;
     positionCounts[board.positionKey(whiteTurn)] = 1;
     const std::string types = "PRNBQK"; // Piece image letters in board-code order (1 through 6).
     Texture2D textures[2][6];           // First index: white (0) or black (1); second: piece type.
@@ -238,13 +237,6 @@ int main()
     // Run the input and drawing loop until the user closes the window.
     while (!WindowShouldClose())
     {
-        if (gameStarted && playAgainstBot && !gameOver && !promotionPending && whiteTurn != humanWhite)
-        {
-            std::string botFrom, botTo;
-            if (bot.chooseMove(board, whiteTurn, botFrom, botTo))
-                finishMove(botFrom, botTo, 5);
-        }
-
         // Convert the mouse position to a board row and column.
         int col = GetMouseX() / SIZE, row = GetMouseY() / SIZE;
 
@@ -279,21 +271,7 @@ int main()
         if (!gameStarted && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
         {
             const int choiceY = SIZE * 3;
-            if (!modeSelected && GetMouseY() >= choiceY && GetMouseY() < choiceY + SIZE)
-            {
-                if (GetMouseX() >= SIZE && GetMouseX() < SIZE * 3)
-                {
-                    playAgainstBot = true;
-                    modeSelected = true;
-                }
-                else if (GetMouseX() >= SIZE * 5 && GetMouseX() < SIZE * 7)
-                {
-                    playAgainstBot = false;
-                    humanWhite = true;
-                    gameStarted = true;
-                }
-            }
-            else if (modeSelected && GetMouseY() >= choiceY && GetMouseY() < choiceY + SIZE)
+            if (GetMouseY() >= choiceY && GetMouseY() < choiceY + SIZE)
             {
                 if (GetMouseX() >= SIZE && GetMouseX() < SIZE * 3)
                 {
@@ -308,7 +286,7 @@ int main()
             }
         }
         // Handle a left click only when it lands inside the board.
-        if (gameStarted && (!playAgainstBot || whiteTurn == humanWhite) && !gameOver && !promotionPending && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
+        if (gameStarted && whiteTurn == humanWhite && !gameOver && !promotionPending && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
             col >= 0 && col < 8 && row >= 0 && row < 8)
         {
             // Convert the clicked array position to algebraic notation (for example, e2).
@@ -480,7 +458,7 @@ int main()
         if (!gameStarted)
         {
             DrawRectangle(0, 0, SIZE * 8, SIZE * 8, Fade(BLACK, 0.88f));
-            const char *prompt = modeSelected ? "Choose your side" : "Choose game mode";
+            const char *prompt = "Choose your side";
             Vector2 promptSize = MeasureTextEx(labelFont, prompt, 40, 0);
             DrawTextEx(labelFont, prompt, {(SIZE * 8 - promptSize.x) / 2, 250}, 40, 0, WHITE);
             const Rectangle whiteButton = {(float)SIZE, (float)(SIZE * 3),
@@ -492,13 +470,13 @@ int main()
                              CheckCollisionPointRec(mousePosition, whiteButton) ? GRAY : DARKGRAY);
             DrawRectangleRec(blackButton,
                              CheckCollisionPointRec(mousePosition, blackButton) ? GRAY : DARKGRAY);
-            const char *whiteLabel = modeSelected ? "White" : "Play vs Bot";
+            const char *whiteLabel = "White";
             Vector2 whiteLabelSize = MeasureTextEx(labelFont, whiteLabel, 40, 0);
             DrawTextEx(labelFont, whiteLabel,
                        {SIZE + (SIZE * 2 - whiteLabelSize.x) / 2,
                         SIZE * 3 + (SIZE - whiteLabelSize.y) / 2},
                        40, 0, WHITE);
-            const char *blackLabel = modeSelected ? "Black" : "2 Players";
+            const char *blackLabel = "Black";
             Vector2 blackLabelSize = MeasureTextEx(labelFont, blackLabel, 40, 0);
             DrawTextEx(labelFont, blackLabel,
                        {SIZE * 5 + (SIZE * 2 - blackLabelSize.x) / 2,
@@ -550,6 +528,14 @@ int main()
             DrawTextEx(labelFont, restartText, restartPosition, 32, 0, WHITE);
         }
         EndDrawing();
+
+        // Present the human's move before the synchronous minimax search starts.
+        if (gameStarted && !gameOver && !promotionPending && whiteTurn != humanWhite)
+        {
+            std::string botFrom, botTo;
+            if (bot.chooseMove(board, whiteTurn, botFrom, botTo))
+                finishMove(botFrom, botTo, 5);
+        }
     }
 
     // Release GPU textures and the shared font before closing the raylib window.

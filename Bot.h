@@ -1,3 +1,4 @@
+
 #ifndef BOT_H
 #define BOT_H
 
@@ -5,13 +6,17 @@
 
 class Board;
 
-// Selects uniformly at random from the legal moves available to a side.
-class RandomBot
+// Minimax chess bot with Alpha-Beta Pruning.
+class MinimaxBot
 {
 public:
-    RandomBot();
+    explicit MinimaxBot(int searchDepth = 3);
+
     bool chooseMove(const Board& board, bool whiteSide,
                     std::string& moveFrom, std::string& moveTo) const;
+
+private:
+    int searchDepth;
 };
 
 #endif

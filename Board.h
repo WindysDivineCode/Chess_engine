@@ -39,8 +39,8 @@ public:
     // Builds a key from the board, side to move, castling rights, and legal en passant.
     std::string positionKey(bool whiteToMove) const;
 
-    // Prints the numeric board representation to standard output.
-    void display();
+
+    bool isKingChecked(bool whiteSide) const;
 
 private:
     // The destination square of the previous two-square pawn move, or -1 if

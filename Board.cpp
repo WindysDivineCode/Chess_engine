@@ -117,16 +117,16 @@ Board::Board()
         {1,  1,  1,  1,  1,  1,  1,  1},
         { 2,  3,  4,  5,  6,  4, 3,  2}
     }; */
-    int startingPosition[8][8] = {
-    { 0, -6,  0,  0, -2,  0,  0,  0},   // black king b8, black rook e8
-    { 0,  0,  0,  0,  0,  0,  0,  0},
-    { 0,  0,  0,  0,  0,  0,  0,  0},
-    { 0,  0,  0,  0,  0,  0,  0,  0},   // castling-out-of-check test
-    { 0,  0,  0,  0,  0,  0,  0,  0},
-    { 0,  0,  0,  0,  0,  0,  0,  0},
-    { 0,  0,  0,  0,  0,  0,  0,  0},
-    { 2,  0,  0,  0,  6,  0,  0,  2}    // white rook a1, king e1, rook h1
-};
+    int startingPosition[8][8] = {// standard starting position
+
+                                  {-2, -3, -4, -5, -6, -4, -3, -2},
+                                  {-1, -1, -1, -1, -1, -1, -1, -1},
+                                  {0, 0, 0, 0, 0, 0, 0, 0},
+                                  {0, 0, 0, 0, 0, 0, 0, 0},
+                                  {0, 0, 0, 0, 0, 0, 0, 0},
+                                  {0, 0, 0, 0, 0, 0, 0, 0},
+                                  {1, 1, 1, 1, 1, 1, 1, 1},
+                                  {2, 3, 4, 5, 6, 4, 3, 2}};
 
     // Copy the starting layout into the board's square array.
     for (int row = 0; row < 8; ++row)
@@ -332,6 +332,10 @@ bool Board::movePiece(const std::string &from, const std::string &to, bool white
     }
     return true;
 }
+bool Board::isKingChecked(bool whiteSide) const
+{
+    return isKingInCheck(*this, whiteSide);
+}
 
 // Stalemate requires no legal moves while the side to move is not in check.
 bool Board::isStalemate(bool whiteSide) const
@@ -349,10 +353,16 @@ bool Board::isCheckmate(bool whiteSide) const
 }
 
 // Enumerate legal source/destination pairs, keeping every valid promotion choice.
+// Only squares the piece could possibly reach are tested; movePiece() still
+// decides whether each one is actually legal.
 std::vector<Board::Move> Board::getLegalMoves(bool whiteSide) const
 {
+    static constexpr int knightSteps[8][2] = {
+        {1, 2}, {2, 1}, {2, -1}, {1, -2}, {-1, -2}, {-2, -1}, {-2, 1}, {-1, 2}};
+
     std::vector<Move> legalMoves;
-    // Test moves on copies so checking legality cannot change this board.
+    legalMoves.reserve(64);
+
     for (int fromRow = 0; fromRow < 8; ++fromRow)
     {
         for (int fromCol = 0; fromCol < 8; ++fromCol)
@@ -361,15 +371,73 @@ std::vector<Board::Move> Board::getLegalMoves(bool whiteSide) const
             if (piece == 0 || (piece > 0) != whiteSide)
                 continue;
 
+            const int type = std::abs(piece);
+
+            // One flag per square, so moves come out in board order.
+            bool candidate[8][8] = {};
+            const auto add = [&](int col, int row)
+            {
+                if (col >= 0 && col < 8 && row >= 0 && row < 8)
+                    candidate[row][col] = true;
+            };
+
+            if (type == 1) // Pawn: one or two forward, or a diagonal capture.
+            {
+                const int direction = whiteSide ? -1 : 1;
+                add(fromCol, fromRow + direction);
+                add(fromCol, fromRow + 2 * direction);
+                add(fromCol - 1, fromRow + direction);
+                add(fromCol + 1, fromRow + direction);
+            }
+            else if (type == 3) // Knight
+            {
+                for (const auto &step : knightSteps)
+                    add(fromCol + step[0], fromRow + step[1]);
+            }
+            else // Rook, bishop, queen and king move along the eight directions.
+            {
+                for (int dx = -1; dx <= 1; ++dx)
+                {
+                    for (int dy = -1; dy <= 1; ++dy)
+                    {
+                        if (dx == 0 && dy == 0)
+                            continue;
+
+                        const bool diagonal = dx != 0 && dy != 0;
+                        if ((type == 2 && diagonal) || (type == 4 && !diagonal))
+                            continue;
+
+                        int col = fromCol + dx, row = fromRow + dy;
+                        while (col >= 0 && col < 8 && row >= 0 && row < 8)
+                        {
+                            add(col, row);
+                            // The king takes one step; sliders stop at a piece.
+                            if (type == 6 || squares[row][col] != 0)
+                                break;
+                            col += dx;
+                            row += dy;
+                        }
+                    }
+                }
+
+                if (type == 6) // Castling
+                {
+                    add(fromCol - 2, fromRow);
+                    add(fromCol + 2, fromRow);
+                }
+            }
+
             const std::string from = {char('a' + fromCol), char('8' - fromRow)};
             for (int toRow = 0; toRow < 8; ++toRow)
             {
                 for (int toCol = 0; toCol < 8; ++toCol)
                 {
+                    if (!candidate[toRow][toCol])
+                        continue;
+
                     const std::string to = {char('a' + toCol), char('8' - toRow)};
-                    const bool promotes = std::abs(piece) == 1 && toRow == (whiteSide ? 0 : 7);
-                    const int firstPromotionType = promotes ? 2 : 5;
-                    for (int promotionType = firstPromotionType;
+                    const bool promotes = type == 1 && toRow == (whiteSide ? 0 : 7);
+                    for (int promotionType = promotes ? 2 : 5;
                          promotionType <= 5; ++promotionType)
                     {
                         Board trial = *this;
@@ -415,7 +483,8 @@ bool Board::isInsufficientMaterial() const
     return minorPieces <= 1 || (bishopsOnly && minorPieces > 0);
 }
 
-std::string Board::positionKey(bool whiteToMove) const {
+std::string Board::positionKey(bool whiteToMove) const
+{
     std::string key;
     key.reserve(72);
     for (int row = 0; row < 8; ++row)
@@ -428,27 +497,32 @@ std::string Board::positionKey(bool whiteToMove) const {
     key.push_back(blackQueenSideCastle_ ? 'q' : '-');
     bool legalEnPassant = false;
     int enPassantTargetRow = -1;
-    if (enPassantPawnRow_ >= 0) {
+    if (enPassantPawnRow_ >= 0)
+    {
         const int pawnCode = whiteToMove ? 1 : -1;
         enPassantTargetRow = enPassantPawnRow_ + (whiteToMove ? -1 : 1);
-        for (int fromCol = enPassantPawnCol_ - 1; fromCol <= enPassantPawnCol_ + 1; fromCol += 2) {
-            if (fromCol < 0 || fromCol > 7 || squares[enPassantPawnRow_][fromCol] != pawnCode) continue;
+        for (int fromCol = enPassantPawnCol_ - 1; fromCol <= enPassantPawnCol_ + 1; fromCol += 2)
+        {
+            if (fromCol < 0 || fromCol > 7 || squares[enPassantPawnRow_][fromCol] != pawnCode)
+                continue;
             const std::string from = {char('a' + fromCol), char('8' - enPassantPawnRow_)};
             const std::string to = {char('a' + enPassantPawnCol_), char('8' - enPassantTargetRow)};
             Board trial = *this;
-            if (trial.movePiece(from, to, whiteToMove)) {
+            if (trial.movePiece(from, to, whiteToMove))
+            {
                 legalEnPassant = true;
                 break;
             }
         }
     }
-    if (legalEnPassant) {
+    if (legalEnPassant)
+    {
         key.push_back(static_cast<char>('a' + enPassantPawnCol_));
         key.push_back(static_cast<char>('8' - enPassantTargetRow));
-    } else {
+    }
+    else
+    {
         key += "--";
     }
     return key;
 }
-
-
