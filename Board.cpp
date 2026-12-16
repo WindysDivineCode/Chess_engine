@@ -85,38 +85,6 @@ Board::Board()
     // Positive numbers represent white pieces, negative numbers black pieces,
     // and zero represents an empty square. Rows are stored from rank 8 to rank 1.
 
-    /*  int startingPosition[8][8] = {
-    { 0,  0,  0,  0, -6,  0,  0,  0},
-    { 1,  0,  0,  0,  0,  0,  5,  0},
-    { 0,  0,  0,  0,  0,  0,  0,  0},
-    { 0,  0,  0,  0,  0,  0,  0,  0},             //promotion checkmate
-    { 0,  0,  0,  0,  0,  0,  0,  0},
-    { 0,  0,  0,  0,  0,  0,  0,  0},
-    { 0,  0,  0,  0,  0,  0,  0,  0},
-    { 0,  0,  0,  0,  6,  0,  0,  0}
-};  */
-
-    /*   int startingPosition[8][8] = {
-     {-6,  0,  0,  0,  0,  0,  0,  0},
-     { 0,  0,  0,  0,  0,  0,  0,  0},
-     { 0,  0,  6,  0,  0,  0,  0,  0},
-     { 0,  0,  5,  0,  0,  0,  0,  0},
-     { 0,  0,  0,  0,  0,  0,  0,  0},                //stalemate test
-     { 0,  0,  0,  0,  0,  0,  0,  0},
-     { 0,  0,  0,  0,  0,  0,  0,  0},
-     { 0,  0,  0,  0,  0,  0,  0,  0}
- };  */
-
-    /* int startingPosition[8][8] = {
-        {-2, -3, -4, -5, -6, -4, -3, -2},
-        {-1, -1, -1, -1, -1, -1, -1, -1},
-        {0,  0,  0,  0,  0,  0,  0,  0},
-        {0,  0,  0,  0,  0,  0,  0,  0},
-        {0,  0,  0,  0,  0,  0,  0,  0}, // starting position
-        {0,  0,  0,  0,  0,  0,  0,  0},
-        {1,  1,  1,  1,  1,  1,  1,  1},
-        { 2,  3,  4,  5,  6,  4, 3,  2}
-    }; */
     int startingPosition[8][8] = {// standard starting position
 
                                   {-2, -3, -4, -5, -6, -4, -3, -2},

@@ -370,7 +370,7 @@ bool finishMove(MoveState &state, const std::string &moveFrom, const std::string
 int main()
 {
     // Change this value to adjust how many plies the bot searches.
-    constexpr int MINIMAX_DEPTH = 4;
+    constexpr int MINIMAX_DEPTH = 6;
     const int SIZE = 120; // Pixel width and height of each board square.
     const int BOARD_SIZE = SIZE * 8;
     const int MOVE_PANEL_WIDTH = 300;
