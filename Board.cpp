@@ -1,6 +1,7 @@
 ﻿#include <cstdlib>
 #include <iostream>
 #include <memory>
+#include <sstream>
 #include <string>
 #include "Board.h"
 #include "Piece.h"
@@ -493,4 +494,91 @@ std::string Board::positionKey(bool whiteToMove) const
         key += "--";
     }
     return key;
+}
+bool Board::loadFen(const std::string &fen, bool &whiteToMove)
+{
+    std::istringstream in(fen);
+    std::string placement, side = "w", castling = "-", enPassant = "-";
+    if (!(in >> placement))
+        return false;
+    in >> side >> castling >> enPassant;
+
+    if (side != "w" && side != "b")
+        return false;
+    if (castling.find_first_not_of("KQkq-") != std::string::npos)
+        return false;
+
+    int parsed[8][8] = {};
+    int kings[2] = {0, 0};
+    int row = 0, col = 0;
+    for (const char ch : placement)
+    {
+        if (ch == '/')
+        {
+            if (col != 8 || row >= 7)
+                return false;
+            ++row;
+            col = 0;
+        }
+        else if (ch >= '1' && ch <= '8')
+        {
+            col += ch - '0';
+            if (col > 8)
+                return false;
+        }
+        else
+        {
+            int type = 0;
+            switch (std::tolower(static_cast<unsigned char>(ch)))
+            {
+            case 'p': type = 1; break;
+            case 'r': type = 2; break;
+            case 'n': type = 3; break;
+            case 'b': type = 4; break;
+            case 'q': type = 5; break;
+            case 'k': type = 6; break;
+            default: return false;
+            }
+            if (col > 7)
+                return false;
+            const bool white = std::isupper(static_cast<unsigned char>(ch)) != 0;
+            if (type == 6)
+                ++kings[white ? 0 : 1];
+            parsed[row][col++] = white ? type : -type;
+        }
+    }
+    if (row != 7 || col != 8 || kings[0] != 1 || kings[1] != 1)
+        return false;
+
+    // The en passant square is the square behind the pawn that just moved two
+    // squares. The board stores the pawn itself, so step back to it. The right
+    // is dropped if the expected pawn is not actually there.
+    int pawnRow = -1, pawnCol = -1;
+    if (enPassant != "-")
+    {
+        if (enPassant.size() != 2 || enPassant[0] < 'a' || enPassant[0] > 'h' ||
+            (enPassant[1] != '3' && enPassant[1] != '6'))
+            return false;
+        const bool whitePawnMoved = enPassant[1] == '3';
+        const int r = whitePawnMoved ? 4 : 3;
+        const int c = enPassant[0] - 'a';
+        if (parsed[r][c] == (whitePawnMoved ? 1 : -1))
+        {
+            pawnRow = r;
+            pawnCol = c;
+        }
+    }
+
+    for (int r = 0; r < 8; ++r)
+        for (int c = 0; c < 8; ++c)
+            squares[r][c] = parsed[r][c];
+
+    whiteKingSideCastle_ = castling.find('K') != std::string::npos;
+    whiteQueenSideCastle_ = castling.find('Q') != std::string::npos;
+    blackKingSideCastle_ = castling.find('k') != std::string::npos;
+    blackQueenSideCastle_ = castling.find('q') != std::string::npos;
+    enPassantPawnRow_ = pawnRow;
+    enPassantPawnCol_ = pawnCol;
+    whiteToMove = side == "w";
+    return true;
 }

@@ -95,24 +95,32 @@ void display(const Board &board, const Texture2D (&textures)[2][6], Font labelFo
     if (!gameStarted)
     {
         DrawRectangle(0, 0, SIZE * 8, SIZE * 8, Fade(BLACK, 0.88f));
-        const char *prompt = "Choose your side";
+        const char *prompt = "Choose how to play";
         Vector2 promptSize = MeasureTextEx(labelFont, prompt, 40, 0);
         DrawTextEx(labelFont, prompt, {(SIZE * 8 - promptSize.x) / 2, 250}, 40, 0, WHITE);
-        const Rectangle whiteButton = {(float)SIZE, (float)(SIZE * 3), (float)(SIZE * 2), (float)SIZE};
-        const Rectangle blackButton = {(float)(SIZE * 5), (float)(SIZE * 3), (float)(SIZE * 2), (float)SIZE};
+        const int buttonWidth = SIZE * 2;
+        const int buttonY = SIZE * 3;
+        const int buttonGap = 20;
+        const int firstButtonX = (SIZE * 8 - (buttonWidth * 3 + buttonGap * 2)) / 2;
+        const Rectangle whiteButton = {(float)firstButtonX, (float)buttonY, (float)buttonWidth, (float)SIZE};
+        const Rectangle blackButton = {(float)(firstButtonX + buttonWidth + buttonGap), (float)buttonY,
+                                       (float)buttonWidth, (float)SIZE};
+        const Rectangle selfPlayButton = {(float)(firstButtonX + (buttonWidth + buttonGap) * 2),
+                                          (float)buttonY, (float)buttonWidth, (float)SIZE};
         const Vector2 mousePosition = GetMousePosition();
         DrawRectangleRec(whiteButton, CheckCollisionPointRec(mousePosition, whiteButton) ? GRAY : DARKGRAY);
         DrawRectangleRec(blackButton, CheckCollisionPointRec(mousePosition, blackButton) ? GRAY : DARKGRAY);
-        const char *whiteLabel = "White";
-        Vector2 whiteLabelSize = MeasureTextEx(labelFont, whiteLabel, 40, 0);
-        DrawTextEx(labelFont, whiteLabel,
-                   {SIZE + (SIZE * 2 - whiteLabelSize.x) / 2, SIZE * 3 + (SIZE - whiteLabelSize.y) / 2},
-                   40, 0, WHITE);
-        const char *blackLabel = "Black";
-        Vector2 blackLabelSize = MeasureTextEx(labelFont, blackLabel, 40, 0);
-        DrawTextEx(labelFont, blackLabel,
-                   {SIZE * 5 + (SIZE * 2 - blackLabelSize.x) / 2, SIZE * 3 + (SIZE - blackLabelSize.y) / 2},
-                   40, 0, WHITE);
+        DrawRectangleRec(selfPlayButton, CheckCollisionPointRec(mousePosition, selfPlayButton) ? GRAY : DARKGRAY);
+        const char *labels[] = {"White", "Black", "Self Play"};
+        const Rectangle buttons[] = {whiteButton, blackButton, selfPlayButton};
+        const float fontSizes[] = {40, 40, 32};
+        for (int i = 0; i < 3; ++i)
+        {
+            Vector2 labelSize = MeasureTextEx(labelFont, labels[i], fontSizes[i], 0);
+            Vector2 labelPosition = {buttons[i].x + (buttonWidth - labelSize.x) / 2,
+                                     buttons[i].y + (SIZE - labelSize.y) / 2};
+            DrawTextEx(labelFont, labels[i], labelPosition, fontSizes[i], 0, WHITE);
+        }
     }
     if (gameStarted && promotionPending)
     {
@@ -241,6 +249,42 @@ struct MoveState
     int &halfmoveClock;
 };
 
+void printGamePGN(const std::vector<std::string> &history, const std::string &gameOverMessage)
+{
+    const std::string result = gameOverMessage.find("Draw") == 0 ? "1/2-1/2"
+        : gameOverMessage.find("White wins") == 0 ? "1-0" : "0-1";
+    std::cout << "[Event \"trial\"]\n"
+              << "[Site \"Local\"]\n"
+              << "[Date \"2026.12.17\"]\n"
+              << "[Round \"-\"]\n"
+              << "[White \"White\"]\n"
+              << "[Black \"Black\"]\n"
+              << "[Result \"" << result << "\"]\n\n";
+
+    int column = 0;
+    for (std::size_t i = 0; i < history.size(); i += 2)
+    {
+        std::string turn = std::to_string(i / 2 + 1) + ". " + history[i];
+        if (i + 1 < history.size())
+            turn += " " + history[i + 1];
+        if (column > 0)
+        {
+            std::cout << " ";
+            ++column;
+        }
+        if (column + static_cast<int>(turn.size()) > 80)
+        {
+            std::cout << "\n";
+            column = 0;
+        }
+        std::cout << turn;
+        column += static_cast<int>(turn.size());
+    }
+    if (column > 0)
+        std::cout << " ";
+    std::cout << result << std::endl;
+}
+
 bool finishMove(MoveState &state, const std::string &moveFrom, const std::string &moveTo, int promotionType)
 {
     const int fromCol = moveFrom[0] - 'a';
@@ -254,7 +298,6 @@ bool finishMove(MoveState &state, const std::string &moveFrom, const std::string
     const bool queenSideCastle = type == 6 && fromRow == homeRow && fromCol == 4 &&
                                  toRow == homeRow && toCol == 2;
     const bool promotes = type == 1 && toRow == (state.whiteTurn ? 0 : 7);
-    const bool moverWasWhite = state.whiteTurn;
     const bool enPassantCapture = isEnPassantMove(state.board, state.whiteTurn, state.enPassantPawnSquare, moveFrom, moveTo);
     const bool didCapture = std::abs(state.board.squares[toRow][toCol]) != 0 || enPassantCapture;
     const bool pawnDoubleStep = type == 1 && std::abs(toRow - fromRow) == 2;
@@ -321,8 +364,6 @@ bool finishMove(MoveState &state, const std::string &moveFrom, const std::string
         notation += "+";
     state.history.push_back(notation);
 
-    std::cout << state.history.size() << ". " << (moverWasWhite ? "White: " : "Black: ")
-              << state.history.back() << std::endl;
     state.whiteTurn = !state.whiteTurn;
 
     const int repetitionCount = ++state.positionCounts[state.board.positionKey(state.whiteTurn)];
@@ -363,6 +404,8 @@ bool finishMove(MoveState &state, const std::string &moveFrom, const std::string
         state.gameOver = true;
         state.gameOverMessage = "Draw after 50-moves rule!";
     }
+    if (state.gameOver)
+        printGamePGN(state.history, state.gameOverMessage);
     return true;
 }
 
@@ -370,13 +413,14 @@ bool finishMove(MoveState &state, const std::string &moveFrom, const std::string
 int main()
 {
     // Change this value to adjust how many plies the bot searches.
-    constexpr int MINIMAX_DEPTH = 6;
+    constexpr int MINIMAX_DEPTH = 8;
     const int SIZE = 120; // Pixel width and height of each board square.
     const int BOARD_SIZE = SIZE * 8;
     const int MOVE_PANEL_WIDTH = 300;
     Board board;
     MinimaxBot bot(MINIMAX_DEPTH);
     bool gameStarted = false;
+    bool selfPlay = false;
     bool humanWhite = true;
     bool whiteTurn = true; // White moves first; this switches after a valid move.
     bool gameOver = false;
@@ -464,22 +508,35 @@ int main()
 
             if (GetMouseY() >= choiceY && GetMouseY() < choiceY + SIZE)
             {
-                if (GetMouseX() >= SIZE && GetMouseX() < SIZE * 3)
+                const int buttonWidth = SIZE * 2;
+                const int buttonGap = 20;
+                const int firstButtonX = (BOARD_SIZE - (buttonWidth * 3 + buttonGap * 2)) / 2;
+                if (GetMouseX() >= firstButtonX && GetMouseX() < firstButtonX + buttonWidth)
                 {
+                    selfPlay = false;
                     humanWhite = true;
                     flipBoard = false;
                     gameStarted = true;
                 }
-                else if (GetMouseX() >= SIZE * 5 && GetMouseX() < SIZE * 7)
+                else if (GetMouseX() >= firstButtonX + buttonWidth + buttonGap &&
+                         GetMouseX() < firstButtonX + buttonWidth * 2 + buttonGap)
                 {
+                    selfPlay = false;
                     humanWhite = false;
                     flipBoard = true;
+                    gameStarted = true;
+                }
+                else if (GetMouseX() >= firstButtonX + (buttonWidth + buttonGap) * 2 &&
+                         GetMouseX() < firstButtonX + (buttonWidth + buttonGap) * 2 + buttonWidth)
+                {
+                    selfPlay = true;
+                    flipBoard = false;
                     gameStarted = true;
                 }
             }
         }
         // Handle a left click only when it lands inside the board.
-        if (gameStarted && whiteTurn == humanWhite && !gameOver && !promotionPending && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
+        if (gameStarted && !selfPlay && whiteTurn == humanWhite && !gameOver && !promotionPending && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
             GetMouseX() >= 0 && GetMouseX() < BOARD_SIZE &&
             col >= 0 && col < 8 && row >= 0 && row < 8)
         {
@@ -602,7 +659,8 @@ int main()
 
         // Draw the human's move before the synchronous search starts, so the
         // board visibly updates during the bot's thinking pause.
-        if (gameStarted && !gameOver && !promotionPending && whiteTurn != humanWhite)
+        if (gameStarted && !gameOver && !promotionPending &&
+            (selfPlay || whiteTurn != humanWhite))
         {
             std::string botFrom, botTo;
             if (bot.chooseMove(board, whiteTurn, botFrom, botTo))
@@ -617,13 +675,5 @@ int main()
     UnloadFont(labelFont);
     CloseWindow();
 
-    // Release drawing resources before printing the final move record.
-    // Print the completed move list after the game window closes.
-    std::cout << "\nMoves played:\n";
-    for (std::size_t i = 0; i < history.size(); i++)
-    {
-        std::cout << i + 1 << ". " << (i % 2 == 0 ? "White: " : "Black: ")
-                  << history[i] << "\n";
-    }
     return 0;
 }

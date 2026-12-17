@@ -41,6 +41,8 @@ public:
 
 
     bool isKingChecked(bool whiteSide) const;
+    
+    bool loadFen(const std::string& fen, bool& whiteToMove);
 
 private:
     // The destination square of the previous two-square pawn move, or -1 if
