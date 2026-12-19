@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cctype>
 #include <string>
+#include <cstdint>
 #include "raylib.h"
 #include "Board.h"
 #include "Bot.h"
@@ -245,7 +246,7 @@ struct MoveState
     std::string &gameOverMessage;
     std::string &enPassantPawnSquare;
     std::vector<std::string> &history;
-    std::unordered_map<std::string, int> &positionCounts;
+    std::unordered_map<std::uint64_t, int> &positionCounts;
     int &halfmoveClock;
 };
 
@@ -321,15 +322,17 @@ bool finishMove(MoveState &state, const std::string &moveFrom, const std::string
             bool sameFile = false, sameRank = false, ambiguous = false;
             for (const Board::Move &candidate : state.board.getLegalMoves(state.whiteTurn))
             {
-                if (candidate.from == moveFrom || candidate.to != moveTo)
+                const std::string candidateFrom = candidate.fromString();
+                const std::string candidateTo = candidate.toString();
+                if (candidateFrom == moveFrom || candidateTo != moveTo)
                     continue;
-                const int candidateRow = '8' - candidate.from[1];
-                const int candidateCol = candidate.from[0] - 'a';
+                const int candidateRow = candidate.from / 8;
+                const int candidateCol = candidate.from % 8;
                 if (std::abs(state.board.squares[candidateRow][candidateCol]) != type)
                     continue;
                 ambiguous = true;
-                sameFile = sameFile || candidate.from[0] == moveFrom[0];
-                sameRank = sameRank || candidate.from[1] == moveFrom[1];
+                sameFile = sameFile || candidateFrom[0] == moveFrom[0];
+                sameRank = sameRank || candidateFrom[1] == moveFrom[1];
             }
             if (ambiguous)
             {
@@ -366,7 +369,7 @@ bool finishMove(MoveState &state, const std::string &moveFrom, const std::string
 
     state.whiteTurn = !state.whiteTurn;
 
-    const int repetitionCount = ++state.positionCounts[state.board.positionKey(state.whiteTurn)];
+    const int repetitionCount = ++state.positionCounts[state.board.positionHash(state.whiteTurn)];
 
     if (didCapture || type == 1)
     {
@@ -413,12 +416,11 @@ bool finishMove(MoveState &state, const std::string &moveFrom, const std::string
 int main()
 {
     // Change this value to adjust how many plies the bot searches.
-    constexpr int MINIMAX_DEPTH = 8;
     const int SIZE = 120; // Pixel width and height of each board square.
     const int BOARD_SIZE = SIZE * 8;
     const int MOVE_PANEL_WIDTH = 300;
     Board board;
-    MinimaxBot bot(MINIMAX_DEPTH);
+    MinimaxBot bot(9);
     bool gameStarted = false;
     bool selfPlay = false;
     bool humanWhite = true;
@@ -444,10 +446,10 @@ int main()
     GenTextureMipmaps(&labelFont.texture);
     SetTextureFilter(labelFont.texture, TEXTURE_FILTER_TRILINEAR);
     std::vector<std::string> history; // Successful moves, in the order they were played.
-    std::unordered_map<std::string, int> positionCounts;
+    std::unordered_map<std::uint64_t, int> positionCounts;
     int halfmoveClock = 0;
     MoveState moveState{board, whiteTurn, gameOver, gameOverMessage, enPassantPawnSquare, history, positionCounts, halfmoveClock};
-    positionCounts[board.positionKey(whiteTurn)] = 1;
+    positionCounts[board.positionHash(whiteTurn)] = 1;
     const std::string types = "PRNBQK"; // Piece image letters in board-code order (1 through 6).
     Texture2D textures[2][6];           // First index: white (0) or black (1); second: piece type.
 
@@ -493,7 +495,7 @@ int main()
             from.clear();
             history.clear();
             positionCounts.clear();
-            positionCounts[board.positionKey(whiteTurn)] = 1;
+            positionCounts[board.positionHash(whiteTurn)] = 1;
             halfmoveClock = 0;
             promotionPending = false;
             promotionError = false;
@@ -663,7 +665,12 @@ int main()
             (selfPlay || whiteTurn != humanWhite))
         {
             std::string botFrom, botTo;
-            if (bot.chooseMove(board, whiteTurn, botFrom, botTo))
+            const bool moved = selfPlay
+                ? (whiteTurn
+                    ? bot.chooseMove(board, true, botFrom, botTo)
+                    : bot.chooseMove(board, false, botFrom, botTo))
+                : bot.chooseMove(board, whiteTurn, botFrom, botTo);
+            if (moved)
                 finishMove(moveState, botFrom, botTo, 5);
         }
     }

@@ -1,6 +1,8 @@
 ﻿#include <cstdlib>
 #include <iostream>
 #include <memory>
+#include <array>
+#include <random>
 #include <sstream>
 #include <string>
 #include "Board.h"
@@ -8,6 +10,32 @@
 
 namespace
 {
+    struct ZobristKeys
+    {
+        std::uint64_t piece[13][64]{};
+        std::uint64_t castling[16]{};
+        std::uint64_t enPassant[8]{};
+        std::uint64_t sideToMove{};
+        ZobristKeys()
+        {
+            std::mt19937_64 rng(0x9e3779b97f4a7c15ULL);
+            for (auto &bySquare : piece)
+                for (auto &key : bySquare) key = rng();
+            for (auto &key : castling) key = rng();
+            for (auto &key : enPassant) key = rng();
+            sideToMove = rng();
+        }
+    };
+    const ZobristKeys &zobristKeys()
+    {
+        static const ZobristKeys keys;
+        return keys;
+    }
+    int pieceIndex(int piece) { return piece + 6; }
+    int castlingIndex(bool wk, bool wq, bool bk, bool bq)
+    {
+        return (wk ? 1 : 0) | (wq ? 2 : 0) | (bk ? 4 : 0) | (bq ? 8 : 0);
+    }
     // Check whether any piece of the attacking side can move to the target square.
     // The target may be occupied by the king, so ordinary capture rules apply.
     bool isSquareAttacked(const Board &board, int targetCol, int targetRow,
@@ -81,7 +109,7 @@ namespace
 Board::Board()
     : enPassantPawnRow_(-1), enPassantPawnCol_(-1),
       whiteKingSideCastle_(true), whiteQueenSideCastle_(true),
-      blackKingSideCastle_(true), blackQueenSideCastle_(true)
+      blackKingSideCastle_(true), blackQueenSideCastle_(true), zobristHash_(0)
 {
     // Positive numbers represent white pieces, negative numbers black pieces,
     // and zero represents an empty square. Rows are stored from rank 8 to rank 1.
@@ -101,6 +129,89 @@ Board::Board()
     for (int row = 0; row < 8; ++row)
         for (int col = 0; col < 8; ++col)
             squares[row][col] = startingPosition[row][col];
+    recomputeHash();
+}
+
+std::string Board::Move::fromString() const
+{
+    return from < 64 ? std::string{char('a' + from % 8), char('8' - from / 8)} : std::string{};
+}
+
+std::string Board::Move::toString() const
+{
+    return to < 64 ? std::string{char('a' + to % 8), char('8' - to / 8)} : std::string{};
+}
+
+void Board::recomputeHash()
+{
+    const auto &keys = zobristKeys();
+    zobristHash_ = 0;
+    for (int row = 0; row < 8; ++row)
+        for (int col = 0; col < 8; ++col)
+        {
+            const int piece = squares[row][col];
+            if (piece) zobristHash_ ^= keys.piece[pieceIndex(piece)][row * 8 + col];
+        }
+    zobristHash_ ^= keys.castling[castlingIndex(whiteKingSideCastle_, whiteQueenSideCastle_,
+                                               blackKingSideCastle_, blackQueenSideCastle_)];
+    if (enPassantPawnCol_ >= 0) zobristHash_ ^= keys.enPassant[enPassantPawnCol_];
+}
+
+std::uint64_t Board::positionHash(bool whiteToMove) const
+{
+    return zobristHash_ ^ (whiteToMove ? 0 : zobristKeys().sideToMove);
+}
+
+bool Board::makeMove(const Move &move, bool whiteTurn, Undo &undo)
+{
+    if (move.from >= 64 || move.to >= 64) return false;
+    const int fr = move.from / 8, fc = move.from % 8;
+    const int tr = move.to / 8, tc = move.to % 8;
+    undo = {fr, fc, tr, tc, squares[fr][fc], squares[tr][tc], -1, -1,
+            enPassantPawnRow_, enPassantPawnCol_, whiteKingSideCastle_, whiteQueenSideCastle_,
+            blackKingSideCastle_, blackQueenSideCastle_, false, -1, -1, zobristHash_};
+    const bool pawnEp = std::abs(undo.movedPiece) == 1 && fc != tc && undo.capturedPiece == 0;
+    if (pawnEp) { undo.enPassantCapturedRow = fr; undo.enPassantCapturedCol = tc; }
+    const int home = whiteTurn ? 7 : 0;
+    undo.castling = std::abs(undo.movedPiece) == 6 && fr == home && fc == 4 && tr == home && std::abs(tc - fc) == 2;
+    if (undo.castling) { undo.rookFromCol = tc > fc ? 7 : 0; undo.rookToCol = tc > fc ? 5 : 3; }
+    if (!movePiece(move.from, move.to, whiteTurn, move.promotionType)) return false;
+    return true;
+}
+
+void Board::unmakeMove(const Undo &undo)
+{
+    squares[undo.fromRow][undo.fromCol] = undo.movedPiece;
+    squares[undo.toRow][undo.toCol] = undo.capturedPiece;
+    if (undo.enPassantCapturedRow >= 0)
+        squares[undo.enPassantCapturedRow][undo.enPassantCapturedCol] = -undo.movedPiece;
+    if (undo.castling)
+    {
+        const int row = undo.fromRow;
+        squares[row][undo.rookFromCol] = squares[row][undo.rookToCol];
+        squares[row][undo.rookToCol] = 0;
+    }
+    enPassantPawnRow_ = undo.previousEnPassantRow;
+    enPassantPawnCol_ = undo.previousEnPassantCol;
+    whiteKingSideCastle_ = undo.whiteKingSideCastle;
+    whiteQueenSideCastle_ = undo.whiteQueenSideCastle;
+    blackKingSideCastle_ = undo.blackKingSideCastle;
+    blackQueenSideCastle_ = undo.blackQueenSideCastle;
+    zobristHash_ = undo.previousHash;
+}
+
+void Board::makeNullMove(NullUndo &undo)
+{
+    undo = {enPassantPawnRow_, enPassantPawnCol_, zobristHash_};
+    enPassantPawnRow_ = enPassantPawnCol_ = -1;
+    recomputeHash();
+}
+
+void Board::unmakeNullMove(const NullUndo &undo)
+{
+    enPassantPawnRow_ = undo.previousEnPassantRow;
+    enPassantPawnCol_ = undo.previousEnPassantCol;
+    zobristHash_ = undo.previousHash;
 }
 
 // Try to move a piece from one algebraic square (such as "e2") to another.
@@ -108,21 +219,24 @@ Board::Board()
 bool Board::movePiece(const std::string &from, const std::string &to, bool whiteTurn,
                       int promotionType)
 {
-    // Algebraic square names consist of a file letter and a rank digit.
     if (from.size() != 2 || to.size() != 2)
         return false;
-
-    // Convert algebraic coordinates to array indices. File a is column 0;
-    // rank 8 is row 0 because the array is stored from top to bottom.
-    const int fromCol = from[0] - 'a';
-    const int fromRow = '8' - from[1];
-    const int toCol = to[0] - 'a';
-    const int toRow = '8' - to[1];
-
-    // Reject coordinates that fall outside the 8-by-8 board.
-    if (fromCol < 0 || fromCol > 7 || fromRow < 0 || fromRow > 7 ||
-        toCol < 0 || toCol > 7 || toRow < 0 || toRow > 7)
+    const int fc = from[0] - 'a', fr = '8' - from[1];
+    const int tc = to[0] - 'a', tr = '8' - to[1];
+    if (fc < 0 || fc > 7 || fr < 0 || fr > 7 || tc < 0 || tc > 7 || tr < 0 || tr > 7)
         return false;
+    return movePiece(fr * 8 + fc, tr * 8 + tc, whiteTurn, promotionType);
+}
+
+bool Board::movePiece(int fromSquare, int toSquare, bool whiteTurn, int promotionType)
+{
+    const bool oldWk = whiteKingSideCastle_, oldWq = whiteQueenSideCastle_;
+    const bool oldBk = blackKingSideCastle_, oldBq = blackQueenSideCastle_;
+    const int oldEpCol = enPassantPawnCol_;
+    if (fromSquare < 0 || fromSquare >= 64 || toSquare < 0 || toSquare >= 64)
+        return false;
+    const int fromRow = fromSquare / 8, fromCol = fromSquare % 8;
+    const int toRow = toSquare / 8, toCol = toSquare % 8;
 
     const int value = squares[fromRow][fromCol];
     const int target = squares[toRow][toCol];
@@ -299,6 +413,27 @@ bool Board::movePiece(const std::string &from, const std::string &to, bool white
         enPassantPawnRow_ = toRow;
         enPassantPawnCol_ = toCol;
     }
+
+    const auto &keys = zobristKeys();
+    zobristHash_ ^= keys.piece[pieceIndex(value)][fromRow * 8 + fromCol];
+    if (target) zobristHash_ ^= keys.piece[pieceIndex(target)][toRow * 8 + toCol];
+    const int placed = squares[toRow][toCol];
+    zobristHash_ ^= keys.piece[pieceIndex(placed)][toRow * 8 + toCol];
+    if (enPassant)
+        zobristHash_ ^= keys.piece[pieceIndex(-value)][fromRow * 8 + toCol];
+    if (castling)
+    {
+        const int rookFrom = kingSideCastle ? 7 : 0;
+        const int rookTo = kingSideCastle ? 5 : 3;
+        const int rook = whiteTurn ? 2 : -2;
+        zobristHash_ ^= keys.piece[pieceIndex(rook)][homeRow * 8 + rookFrom];
+        zobristHash_ ^= keys.piece[pieceIndex(rook)][homeRow * 8 + rookTo];
+    }
+    zobristHash_ ^= keys.castling[castlingIndex(oldWk, oldWq, oldBk, oldBq)];
+    zobristHash_ ^= keys.castling[castlingIndex(whiteKingSideCastle_, whiteQueenSideCastle_,
+                                                blackKingSideCastle_, blackQueenSideCastle_)];
+    if (oldEpCol >= 0) zobristHash_ ^= keys.enPassant[oldEpCol];
+    if (enPassantPawnCol_ >= 0) zobristHash_ ^= keys.enPassant[enPassantPawnCol_];
     return true;
 }
 bool Board::isKingChecked(bool whiteSide) const
@@ -324,7 +459,7 @@ bool Board::isCheckmate(bool whiteSide) const
 // Enumerate legal source/destination pairs, keeping every valid promotion choice.
 // Only squares the piece could possibly reach are tested; movePiece() still
 // decides whether each one is actually legal.
-std::vector<Board::Move> Board::getLegalMoves(bool whiteSide) const
+std::vector<Board::Move> Board::getLegalMoves(bool whiteSide, bool capturesOnly) const
 {
     static constexpr int knightSteps[8][2] = {
         {1, 2}, {2, 1}, {2, -1}, {1, -2}, {-1, -2}, {-2, -1}, {-2, 1}, {-1, 2}};
@@ -404,14 +539,23 @@ std::vector<Board::Move> Board::getLegalMoves(bool whiteSide) const
                     if (!candidate[toRow][toCol])
                         continue;
 
-                    const std::string to = {char('a' + toCol), char('8' - toRow)};
                     const bool promotes = type == 1 && toRow == (whiteSide ? 0 : 7);
+                    const int target = squares[toRow][toCol];
+                    const bool enPassantCandidate = type == 1 && fromCol != toCol && target == 0;
+                    if (target != 0 && (target > 0) == whiteSide)
+                        continue;
+                    if (capturesOnly && !promotes && target == 0 && !enPassantCandidate)
+                        continue;
+
+                    const std::string to = {char('a' + toCol), char('8' - toRow)};
                     for (int promotionType = promotes ? 2 : 5;
                          promotionType <= 5; ++promotionType)
                     {
                         Board trial = *this;
                         if (trial.movePiece(from, to, whiteSide, promotionType))
-                            legalMoves.push_back({from, to, promotionType});
+                            legalMoves.push_back({static_cast<std::uint8_t>(fromRow * 8 + fromCol),
+                                                  static_cast<std::uint8_t>(toRow * 8 + toCol),
+                                                  promotionType});
                     }
                 }
             }
@@ -579,6 +723,7 @@ bool Board::loadFen(const std::string &fen, bool &whiteToMove)
     blackQueenSideCastle_ = castling.find('q') != std::string::npos;
     enPassantPawnRow_ = pawnRow;
     enPassantPawnCol_ = pawnCol;
+    recomputeHash();
     whiteToMove = side == "w";
     return true;
 }

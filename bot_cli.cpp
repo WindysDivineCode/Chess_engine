@@ -45,7 +45,7 @@ namespace
 
         for (const Board::Move &m : board.getLegalMoves(whiteToMove))
         {
-            if (m.from != from || m.to != to)
+            if (m.fromString() != from || m.toString() != to)
                 continue;
             if (promotion != 0 && m.promotionType != promotion)
                 continue;
@@ -66,7 +66,7 @@ int main(int argc, char **argv)
         return 2;
     }
 
-    int depth = 4;
+    int depth = 7;
     std::vector<std::string> moves;
     for (int i = 2; i < argc; ++i)
     {

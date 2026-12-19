@@ -52,11 +52,11 @@ def elo_from_score(score):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--bot", required=True)
-    p.add_argument("--depth", type=int, default=7)
+    p.add_argument("--depth", type=int, default=8)
     p.add_argument("--stockfish", required=True)
-    p.add_argument("--sf-elo", type=int, default=2000)   # SF accepts 1320..3190
+    p.add_argument("--sf-elo", type=int, default=2200)   # SF accepts 1320..3190
     p.add_argument("--sf-time", type=float, default=0.1)
-    p.add_argument("--games", type=int, default=501)      # played in colour-swapped pairs
+    p.add_argument("--games", type=int, default=51)      # played in colour-swapped pairs
     a = p.parse_args()
 
     engine = chess.engine.SimpleEngine.popen_uci(a.stockfish)
