@@ -2,6 +2,8 @@
 
 A small C++ chess application with a raylib graphical interface, a move-validating board model, and a depth-limited minimax bot. The repository also includes a command-line bot interface and a Python script for playing bot-versus-Stockfish matches.
 
+For a ready-to-run Windows download, get the [latest release](https://github.com/WindysDivineCode/Chess_engine/releases/latest), extract the full ZIP, and run chess.exe from the extracted folder.
+
 ## Repository layout
 
 - `main.cpp` — raylib game window, mouse and keyboard input, move history, and game flow.
@@ -78,3 +80,4 @@ Run commands from the repository root unless you adjust the asset paths. The `st
 ## Optional bot-versus-Stockfish setup
 
 Install Python 3 and the match script dependency, then run `match.py` with paths to the bot and Stockfish executables. On Windows, use executable names such as `bot_cli.exe` and `stockfish/stockfish-windows-x86-64-universal.exe`; quote paths if they contain spaces. The script starts both programs as subprocesses, so they must be runnable on the machine. The included Stockfish binary is built for compatible 64-bit Windows systems; use a Stockfish build for your platform otherwise.
+
