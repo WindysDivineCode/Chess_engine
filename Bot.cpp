@@ -154,27 +154,23 @@ namespace
     // ============================================================================
     // Static evaluation: attack scanning
     // ============================================================================
-    // Every square each side attacks: how many pieces hit it, and the value of
-    // the cheapest one. Filled while the pieces are scanned, then used by the
-    // threat term. Zero-initialise it with `AttackMap attacks{};`.
-    struct AttackMap
+    // Pawn attacks are collected before the mobility scan so unsafe squares
+    // can be excluded without building a full attack map for every piece.
+    struct PawnAttackMap
     {
-        unsigned char count[2][8][8];
-        short cheapest[2][8][8];
+        bool pawnAttacked[2][8][8]{};
 
-        void add(int side, int r, int c, int attackerValue)
+        void add(int side, int row, int col)
         {
-            if (count[side][r][c] == 0 || attackerValue < cheapest[side][r][c])
-                cheapest[side][r][c] = static_cast<short>(attackerValue);
-            if (count[side][r][c] < 255)
-                ++count[side][r][c];
+            pawnAttacked[side][row][col] = true;
         }
     };
 
     struct Reach
     {
-        int squares = 0;  // squares the piece can move to or capture on
-        int zoneHits = 0; // how many of those lie next to the enemy king
+        int squares = 0;     // squares the piece can move to or capture on
+        int safeSquares = 0; // reachable squares not attacked by an enemy pawn
+        int zoneHits = 0;    // how many of those lie next to the enemy king
     };
 
     inline bool inKingZone(int r, int c, int zoneRow, int zoneCol)
@@ -187,7 +183,7 @@ namespace
     // still recorded as defended.
     void scanRays(const Board &board, int row, int col, bool white,
                   const int dirs[4][2], int zoneRow, int zoneCol, Reach &reach,
-                  AttackMap &attacks, int side, int attackerValue)
+                  const PawnAttackMap &pawnAttacks, int side)
     {
         for (int d = 0; d < 4; ++d)
         {
@@ -200,12 +196,13 @@ namespace
             {
                 const int target = board.squares[r][c];
 
-                attacks.add(side, r, c, attackerValue);
 
                 if (target != 0 && (target > 0) == white)
                     break;
 
                 ++reach.squares;
+                if (!pawnAttacks.pawnAttacked[1 - side][r][c])
+                    ++reach.safeSquares;
                 if (inKingZone(r, c, zoneRow, zoneCol))
                     ++reach.zoneHits;
 
@@ -222,7 +219,7 @@ namespace
     // available moves and attacks into the opposing king's zone.
     void scanKnight(const Board &board, int row, int col, bool white,
                     int zoneRow, int zoneCol, Reach &reach,
-                    AttackMap &attacks, int side, int attackerValue)
+                    const PawnAttackMap &pawnAttacks, int side)
     {
         for (int i = 0; i < 8; ++i)
         {
@@ -232,13 +229,14 @@ namespace
             if (r < 0 || r > 7 || c < 0 || c > 7)
                 continue;
 
-            attacks.add(side, r, c, attackerValue);
 
             const int target = board.squares[r][c];
             if (target != 0 && (target > 0) == white)
                 continue;
 
             ++reach.squares;
+            if (!pawnAttacks.pawnAttacked[1 - side][r][c])
+                ++reach.safeSquares;
             if (inKingZone(r, c, zoneRow, zoneCol))
                 ++reach.zoneHits;
         }
@@ -280,6 +278,17 @@ namespace
         {-5, 0, 0, 0, 0, 0, 0, -5},
         {0, 0, 0, 3, 3, 0, 0, 0}};
 
+    // In rook endgames, rooks are more active and should support advancing pawns.
+    constexpr int ROOK_END_TABLE[8][8] = {
+        {10, 15, 20, 25, 25, 20, 15, 10},
+        {10, 15, 20, 25, 25, 20, 15, 10},
+        {5, 10, 15, 20, 20, 15, 10, 5},
+        {5, 10, 15, 20, 20, 15, 10, 5},
+        {5, 10, 15, 20, 20, 15, 10, 5},
+        {5, 10, 15, 20, 20, 15, 10, 5},
+        {5, 10, 15, 20, 20, 15, 10, 5},
+        {0, 0, 5, 10, 10, 5, 0, 0}};
+
     constexpr int KNIGHT_TABLE[8][8] = {
         {-50, -40, -30, -30, -30, -30, -40, -50},
         {-40, -20, 0, 0, 0, 0, -20, -40},
@@ -290,6 +299,16 @@ namespace
         {-40, -20, 0, 5, 5, 0, -20, -40},
         {-50, -40, -30, -30, -30, -30, -40, -50}};
 
+    // In endgames, knights gain from central squares as the board opens up.
+    constexpr int KNIGHT_END_TABLE[8][8] = {
+        {-40, -30, -20, -15, -15, -20, -30, -40},
+        {-30, -15, 0, 5, 5, 0, -15, -30},
+        {-20, 0, 15, 20, 20, 15, 0, -20},
+        {-15, 5, 20, 30, 30, 20, 5, -15},
+        {-15, 5, 20, 30, 30, 20, 5, -15},
+        {-20, 0, 15, 20, 20, 15, 0, -20},
+        {-30, -15, 0, 5, 5, 0, -15, -30},
+        {-40, -30, -20, -15, -15, -20, -30, -40}};
     constexpr int BISHOP_TABLE[8][8] = {
         {-20, -10, -10, -10, -10, -10, -10, -20},
         {-10, 0, 0, 0, 0, 0, 0, -10},
@@ -300,13 +319,23 @@ namespace
         {-10, 5, 0, 0, 0, 0, 5, -10},
         {-20, -10, -10, -10, -10, -10, -10, -20}};
 
+    // Endgame bishops are rewarded for central activity and long diagonals.
+    constexpr int BISHOP_END_TABLE[8][8] = {
+        {-10, -5, 0, 5, 5, 0, -5, -10},
+        {-5, 5, 10, 10, 10, 10, 5, -5},
+        {0, 10, 15, 15, 15, 15, 10, 0},
+        {5, 10, 15, 20, 20, 15, 10, 5},
+        {5, 10, 15, 20, 20, 15, 10, 5},
+        {0, 10, 15, 15, 15, 15, 10, 0},
+        {-5, 5, 10, 10, 10, 10, 5, -5},
+        {-10, -5, 0, 5, 5, 0, -5, -10}};
     constexpr int QUEEN_TABLE[8][8] = {
         {-20, -10, -10, -5, -5, -10, -10, -20},
         {-10, 0, 0, 0, 0, 0, 0, -10},
         {-10, 0, 5, 5, 5, 5, 0, -10},
         {-5, 0, 5, 5, 5, 5, 0, -5},
-        {0, 0, 5, 5, 5, 5, 0, -5},
-        {-10, 4, 5, 5, 5, 4, 0, -10},
+        {0, 0, 5, 5, 5, 5, 0, 0},
+        {-10, 0, 5, 5, 5, 5, 0, -10},
         {-10, 0, 5, 0, 0, 0, 0, -10},
         {-20, -10, -10, -5, -5, -10, -10, -20}};
 
@@ -361,10 +390,10 @@ namespace
     constexpr int BISHOP_PAIR_BONUS = 30;
 
     // ---- Mobility ----------------------------------------------------
-    // Centipawns per reachable square. The base is a typical square count, so
-    // a piece with average freedom scores zero and the piece values above stay
-    // calibrated; only cramped or unusually active pieces move the score.
-    constexpr int KNIGHT_MOB_WEIGHT = 4, KNIGHT_MOB_BASE = 4;
+    // Centipawns per mobility square. Knights, bishops, and rooks count squares
+    // not attacked by enemy pawns; queens count all reachable squares. The base
+    // keeps average mobility near zero so the piece values stay calibrated.
+    constexpr int KNIGHT_MOB_WEIGHT = 2, KNIGHT_MOB_BASE = 4;
     constexpr int BISHOP_MOB_WEIGHT = 4, BISHOP_MOB_BASE = 6;
     constexpr int ROOK_MOB_WEIGHT = 2, ROOK_MOB_BASE = 7;
     constexpr int QUEEN_MOB_WEIGHT = 1, QUEEN_MOB_BASE = 10;
@@ -379,8 +408,6 @@ namespace
     constexpr int HALF_OPEN_NEAR_KING = 10; // none of the king's own pawns
     constexpr int PAWN_SHIELD_BONUS = 10; // per own pawn directly in front of a sheltered king
 
-    // ---- Threats ----
-    constexpr int KING_ATTACK_VALUE = 20000; // a king is never the "cheaper" attacker
 
     // ---- Tempo and endgame mop-up ---------------------------------------
     constexpr int TEMPO_BONUS = 10;
@@ -423,8 +450,8 @@ namespace
         int kingRow[2] = {-1, -1};
         int kingCol[2] = {-1, -1};
 
-        // Squares every piece attacks, filled while the pieces are scanned.
-        AttackMap attacks{};
+        // Enemy pawn attacks, used to discount unsafe mobility squares.
+        PawnAttackMap pawnAttacks{};
 
         // First pass: collect information needed by the positional terms.
         for (int row = 0; row < 8; ++row)
@@ -450,9 +477,9 @@ namespace
                     if (attackRow >= 0 && attackRow < 8)
                     {
                         if (col > 0)
-                            attacks.add(side, attackRow, col - 1, PIECE_VALUES[1]);
+                            pawnAttacks.add(side, attackRow, col - 1);
                         if (col < 7)
-                            attacks.add(side, attackRow, col + 1, PIECE_VALUES[1]);
+                            pawnAttacks.add(side, attackRow, col + 1);
                     }
                     break;
                 }
@@ -487,23 +514,6 @@ namespace
         }
 
         phase = std::min(phase, MAX_PHASE);
-
-        // Squares each king attacks (so a piece it guards counts as defended).
-        for (int side = 0; side < 2; ++side)
-        {
-            if (kingRow[side] < 0)
-                continue;
-            for (int dr = -1; dr <= 1; ++dr)
-            {
-                for (int dc = -1; dc <= 1; ++dc)
-                {
-                    const int r = kingRow[side] + dr;
-                    const int c = kingCol[side] + dc;
-                    if ((dr != 0 || dc != 0) && r >= 0 && r < 8 && c >= 0 && c < 8)
-                        attacks.add(side, r, c, KING_ATTACK_VALUE);
-                }
-            }
-        }
 
         // King zone (the 3x3 block around a king), indexed by the ATTACKING
         // side. A missing king gets an off-board zone that nothing can hit.
@@ -590,7 +600,14 @@ namespace
                     // Passed pawns matter more as pieces come off.
                     if (isPassedPawn(board, row, col, white))
                     {
-                        const int bonus = PASSED_BONUS[advance];
+                        int bonus = PASSED_BONUS[advance];
+                        if (advance == 5)
+                        {
+                            const int forwardRow = row + (white ? -1 : 1);
+                            if (forwardRow >= 0 && forwardRow < 8 &&
+                                board.squares[forwardRow][col] == 0)
+                                bonus = 100;
+                        }
                         value += bonus + bonus * (MAX_PHASE - phase) / MAX_PHASE;
 
                         if (isProtected)
@@ -598,13 +615,15 @@ namespace
 
                         // A rook behind a passed pawn, friendly or enemy.
                         value += rookBehind(board, row, col, white) *
-                                 (5 + 15 * (MAX_PHASE - phase) / MAX_PHASE);
+                                 (5 + 15 * ((MAX_PHASE) - phase) / MAX_PHASE);
                     }
                     break;
                 }
                 case 2:
                 {
-                    value += ROOK_TABLE[tableRow][col];
+                    value += (ROOK_TABLE[tableRow][col] * phase +
+                              ROOK_END_TABLE[tableRow][col] * (MAX_PHASE - phase)) /
+                             MAX_PHASE;
 
                     // Rooks like open and half-open files.
                     if (pawnsOnFile[side][col] == 0)
@@ -622,15 +641,17 @@ namespace
                     Reach reach;
                     scanRays(board, row, col, white, STRAIGHTS,
                              zoneRow[side], zoneCol[side], reach,
-                             attacks, side, PIECE_VALUES[type]);
-                    value += ROOK_MOB_WEIGHT * (reach.squares - ROOK_MOB_BASE);
+                             pawnAttacks, side);
+                    value += ROOK_MOB_WEIGHT * (reach.safeSquares - ROOK_MOB_BASE);
                     noteAttack(side, type, reach);
                     break;
                 }
                 case 3:
                 {
                     // Centralisation matters less once pieces come off.
-                    value += KNIGHT_TABLE[tableRow][col] * (phase + MAX_PHASE) / (2 * MAX_PHASE);
+                    value += (KNIGHT_TABLE[tableRow][col] * phase +
+                              KNIGHT_END_TABLE[tableRow][col] * (MAX_PHASE - phase)) /
+                             MAX_PHASE;
 
                     if (isOutpost(board, row, col, white))
                         value += KNIGHT_OUTPOST_BONUS;
@@ -638,14 +659,16 @@ namespace
                     Reach reach;
                     scanKnight(board, row, col, white,
                                zoneRow[side], zoneCol[side], reach,
-                               attacks, side, PIECE_VALUES[type]);
-                    value += KNIGHT_MOB_WEIGHT * (reach.squares - KNIGHT_MOB_BASE);
+                               pawnAttacks, side);
+                    value += KNIGHT_MOB_WEIGHT * (reach.safeSquares - KNIGHT_MOB_BASE);
                     noteAttack(side, type, reach);
                     break;
                 }
                 case 4:
                 {
-                    value += BISHOP_TABLE[tableRow][col];
+                    value += (BISHOP_TABLE[tableRow][col] * phase +
+                              BISHOP_END_TABLE[tableRow][col] * (MAX_PHASE - phase)) /
+                             MAX_PHASE;
 
                     // Bad bishop: own pawns fixed on the bishop's colour.
                     value -= BAD_BISHOP_WEIGHT * std::max(
@@ -654,8 +677,8 @@ namespace
                     Reach reach;
                     scanRays(board, row, col, white, DIAGONALS,
                              zoneRow[side], zoneCol[side], reach,
-                             attacks, side, PIECE_VALUES[type]);
-                    value += BISHOP_MOB_WEIGHT * (reach.squares - BISHOP_MOB_BASE);
+                             pawnAttacks, side);
+                    value += BISHOP_MOB_WEIGHT * (reach.safeSquares - BISHOP_MOB_BASE);
                     noteAttack(side, type, reach);
                     break;
                 }
@@ -666,10 +689,10 @@ namespace
                     Reach reach;
                     scanRays(board, row, col, white, STRAIGHTS,
                              zoneRow[side], zoneCol[side], reach,
-                             attacks, side, PIECE_VALUES[type]);
+                             pawnAttacks, side);
                     scanRays(board, row, col, white, DIAGONALS,
                              zoneRow[side], zoneCol[side], reach,
-                             attacks, side, PIECE_VALUES[type]);
+                             pawnAttacks, side);
                     value += QUEEN_MOB_WEIGHT * (reach.squares - QUEEN_MOB_BASE);
                     noteAttack(side, type, reach);
                     break;
@@ -774,47 +797,6 @@ namespace
             {
                 score += side == 0 ? CONNECTED_ROOKS_BONUS : -CONNECTED_ROOKS_BONUS;
             }
-        }
-
-        // Threats: undefended pieces, and pieces attacked by a cheaper one.
-        // The side to move can save one piece, so only the threats beyond its
-        // worst one count (the other side's are settled by quiescence search).
-        {
-            int threatTotal[2] = {};
-            int threatMax[2] = {};
-
-            for (int r = 0; r < 8; ++r)
-            {
-                for (int c = 0; c < 8; ++c)
-                {
-                    const int piece = board.squares[r][c];
-                    const int type = std::abs(piece);
-                    if (type == 0 || type == 6)
-                        continue;
-
-                    const int side = piece > 0 ? 0 : 1;
-                    const int enemy = 1 - side;
-                    if (attacks.count[enemy][r][c] == 0)
-                        continue;
-
-                    const int v = PIECE_VALUES[type];
-                    int threat = 0;
-                    if (attacks.count[side][r][c] == 0)
-                        threat = v / 8; // hanging
-                    else if (attacks.cheapest[enemy][r][c] < v)
-                        threat = (v - attacks.cheapest[enemy][r][c]) / 8;
-
-                    if (threat > 0)
-                    {
-                        threatTotal[side] += threat;
-                        threatMax[side] = std::max(threatMax[side], threat);
-                    }
-                }
-            }
-
-            const int mover = whiteTurn ? 0 : 1;
-            const int unsavable = threatTotal[mover] - threatMax[mover];
-            score += mover == 0 ? -unsavable : unsavable;
         }
 
         // Drawish endings: a material edge that cannot be converted.
@@ -1207,8 +1189,6 @@ namespace
     // REVIEW: never cleared between games, yet stored scores can include repetition draws
     // that depended on seenPositions/searchPath (game-history dependent).
     std::unordered_map<std::uint64_t, TTEntry> transpositionTable;
-    struct QTTEntry { int score; int qply; };
-    std::unordered_map<std::uint64_t, QTTEntry> quiescenceTable;
 
     // Mate scores are relative to the current search ply. Normalize them when
     // caching so the same position can reuse its score from a different ply.
@@ -1378,6 +1358,20 @@ namespace
         return count;
     }
 
+    // Null-move pruning is unreliable when the side to move has only pawns.
+    bool hasNonPawnMaterial(const Board &board, bool whiteTurn)
+    {
+        const int sign = whiteTurn ? 1 : -1;
+        for (int row = 0; row < 8; ++row)
+            for (int col = 0; col < 8; ++col)
+            {
+                const int piece = board.squares[row][col];
+                const int type = std::abs(piece);
+                if ((piece > 0 ? 1 : -1) == sign && type >= 2 && type <= 5)
+                    return true;
+            }
+        return false;
+    }
     // Search captures and promotions beyond the normal search depth.
     // Scores are always evaluated from White's perspective.
     int quiescenceSearch(Board &board,
@@ -1397,11 +1391,6 @@ namespace
 
         if (board.isInsufficientMaterial())
             return 0;
-
-        const std::uint64_t qkey = board.positionHash(whiteTurn);
-        const auto cachedQ = quiescenceTable.find(qkey);
-        if (cachedQ != quiescenceTable.end() && cachedQ->second.qply == qply)
-            return cachedQ->second.score;
 
         const bool inCheck = board.isKingChecked(whiteTurn);
 
@@ -1465,7 +1454,6 @@ namespace
         orderMoves(board, legalMoves, whiteTurn, ply);
 
         int pieceCount = -1; // Counted lazily, only if delta pruning is needed.
-        bool cutoff = false;
 
         for (const Board::Move &move : legalMoves)
         {
@@ -1528,16 +1516,8 @@ namespace
 
             if (beta <= alpha)
             {
-                cutoff = true;
                 break;
             }
-        }
-
-        if (!cutoff)
-        {
-            if (quiescenceTable.size() >= 500000)
-                quiescenceTable.clear();
-            quiescenceTable[qkey] = {bestScore, qply};
         }
 
         return bestScore;
@@ -1630,7 +1610,7 @@ namespace
 
         // Null-move pruning: if passing still beats the current window, a
         // normal move should also be sufficient at this depth.
-        if (allowNullMove && depth >= 3 && !inCheck && countPieces(board) > 0)
+        if (allowNullMove && depth >= 3 && !inCheck && hasNonPawnMaterial(board, whiteTurn))
         {
             Board::NullUndo nullUndo;
             board.makeNullMove(nullUndo);
@@ -1642,7 +1622,7 @@ namespace
             board.unmakeNullMove(nullUndo);
 
             if ((whiteTurn && nullScore >= beta) || (!whiteTurn && nullScore <= alpha))
-                return nullScore;
+                return whiteTurn ? beta : alpha;
         }
 
         // Stop searching at the horizon unless we can extend a check.
@@ -1686,15 +1666,12 @@ namespace
             return (killerMoves[p][0].from == from && killerMoves[p][0].to == to) ||
                    (killerMoves[p][1].from == from && killerMoves[p][1].to == to);
         };
-        auto reductionFor = [&](const Board::Move &move, size_t moveIndex,
-                                const Board &after)
+        auto reductionFor = [&](const Board::Move &move, size_t moveIndex)
         {
             if (depth < 3 || moveIndex < 4 || inCheck)
                 return 0;
-            if (isCaptureMove(board, move, whiteTurn) ||
+if (isCaptureMove(board, move, whiteTurn) ||
                 isPromotionMove(board, move) || isKiller(move))
-                return 0;
-            if (after.isKingChecked(!whiteTurn))
                 return 0;
             return 1;
         };
@@ -1708,21 +1685,25 @@ namespace
             for (size_t moveIndex = 0; moveIndex < legalMoves.size(); ++moveIndex)
             {
                 const Board::Move &move = legalMoves[moveIndex];
+                const int reduce = reductionFor(move, moveIndex);
                 Board::Undo undo;
                 if (!board.makeMove(move, true, undo))
                     continue;
+                int adjustedReduce = reduce;
+                if (adjustedReduce && board.isKingChecked(false))
+                    adjustedReduce = 0;
 
                 IrreversibleGuard irreversible(
                     std::abs(undo.movedPiece) == 1 || undo.capturedPiece != 0 ||
                     undo.enPassantCapturedRow >= 0);
 
-                const int reduce = reductionFor(move, moveIndex, board);
+
                 int score;
                 if (moveIndex == 0)
                 {
                     score = minimax(
                         board,
-                        nextDepth - reduce,
+                        nextDepth - adjustedReduce,
                         false,
                         alpha,
                         beta,
@@ -1731,11 +1712,11 @@ namespace
                 }
                 else
                 {
-                    // PVS: probe later moves with a null window, then verify
-                    // only a score that improves alpha without already cutting off.
-                    score = minimax(board, nextDepth - reduce, false,
+                    // PVS: probe later moves with a null window. Re-search reduced moves
+                    // whenever they improve alpha, including fail-high results.
+                    score = minimax(board, nextDepth - adjustedReduce, false,
                                     alpha, alpha + 1, ply + 1, nextExtensions);
-                    if (score > alpha && score < beta)
+                    if (score > alpha && (adjustedReduce > 0 || score < beta))
                         score = minimax(board, nextDepth, false, alpha, beta,
                                         ply + 1, nextExtensions);
                 }
@@ -1771,21 +1752,25 @@ namespace
             for (size_t moveIndex = 0; moveIndex < legalMoves.size(); ++moveIndex)
             {
                 const Board::Move &move = legalMoves[moveIndex];
+                const int reduce = reductionFor(move, moveIndex);
                 Board::Undo undo;
                 if (!board.makeMove(move, false, undo))
                     continue;
+                int adjustedReduce = reduce;
+                if (adjustedReduce && board.isKingChecked(true))
+                    adjustedReduce = 0;
 
                 IrreversibleGuard irreversible(
                     std::abs(undo.movedPiece) == 1 || undo.capturedPiece != 0 ||
                     undo.enPassantCapturedRow >= 0);
 
-                const int reduce = reductionFor(move, moveIndex, board);
+
                 int score;
                 if (moveIndex == 0)
                 {
                     score = minimax(
                         board,
-                        nextDepth - reduce,
+                        nextDepth - adjustedReduce,
                         true,
                         alpha,
                         beta,
@@ -1794,9 +1779,9 @@ namespace
                 }
                 else
                 {
-                    score = minimax(board, nextDepth - reduce, true,
+                    score = minimax(board, nextDepth - adjustedReduce, true,
                                     beta - 1, beta, ply + 1, nextExtensions);
-                    if (score < beta && score > alpha)
+                    if (score < beta && (adjustedReduce > 0 || score > alpha))
                         score = minimax(board, nextDepth, true, alpha, beta,
                                         ply + 1, nextExtensions);
                 }
@@ -1962,13 +1947,13 @@ bool MinimaxBot::chooseMove(const Board &board,
     {
         seenPositions.clear(); // new game
         transpositionTable.clear();
-        quiescenceTable.clear();
         for (int ply = 0; ply < MAX_HEURISTIC_PLY; ++ply)
             killerMoves[ply][0] = killerMoves[ply][1] = KillerMove{};
         for (int side = 0; side < 2; ++side)
             for (int from = 0; from < 64; ++from)
                 std::fill(historyScores[side][from], historyScores[side][from] + 64, 0);
     }
+
     // recordBotMove already counts our resulting position. When it becomes the
     // next root, do not count that same occurrence a second time.
     if (rootKey != lastKeyAfterBotMove)

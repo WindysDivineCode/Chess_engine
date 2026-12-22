@@ -420,7 +420,8 @@ int main()
     const int BOARD_SIZE = SIZE * 8;
     const int MOVE_PANEL_WIDTH = 300;
     Board board;
-    MinimaxBot bot(9);
+    MinimaxBot bot(11); // Search depth in plies (half-moves).
+    MinimaxBot bot2(11); // Search depth in plies (half-moves).
     bool gameStarted = false;
     bool selfPlay = false;
     bool humanWhite = true;
@@ -668,7 +669,7 @@ int main()
             const bool moved = selfPlay
                 ? (whiteTurn
                     ? bot.chooseMove(board, true, botFrom, botTo)
-                    : bot.chooseMove(board, false, botFrom, botTo))
+                    : bot2.chooseMove(board, false, botFrom, botTo))
                 : bot.chooseMove(board, whiteTurn, botFrom, botTo);
             if (moved)
                 finishMove(moveState, botFrom, botTo, 5);
